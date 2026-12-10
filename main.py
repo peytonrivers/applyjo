@@ -151,10 +151,11 @@ def extract_pdf_text(file_bytes: bytes) -> str:
             text = page.extract_text(
                 x_tolerance=2,
                 y_tolerance=3,
-                layout=True
+                layout=False
             )
+
             if text:
-                text_parts.append(text)
+                text_parts.append(text.strip())
 
     return "\n\n".join(text_parts)
 

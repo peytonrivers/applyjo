@@ -23,7 +23,7 @@ import json
 import time
 import base64
 from datetime import datetime
-from agents.state import ApplicationState, MiddlePageDecision, ClickAction, MultipleQuestionItem, MultipleQuestionGrouping, MultipleQuestion, AllElementsItem, AllElementsGrouping, AllElements, CurrentPage, CookiesProcess, DecidePage, ApplyProcess, SignupProcess, FormsAction, PageAction, PageDecision, NewCookiesProcess, AITokens, QuestionProcess, AnswerItem, MarkdownProcess, ReviewMarkdownProcess, CompleteMarkdownProcess, ReviewClickAndViewProcess, FindIcon, ReviewQuestionProcess, SearchProcess, ReviewSearchProcess, CompleteSearchProcess, FindTimeProcess, TextTimeProcess, ReviewTimeProcess, CalendarTimeProcess, ReviewFindTimeProcess, ExtraStepsProcess, SetupSelectProcess, QuickSelectProcess, ReviewQuickProcess, QuickTimeProcess, DropdownProcess, QuickSearchProcess, QuickSearchOptions, CheckUsedEnter, FindResumeProcess, TextTimeProcess, WaitProcess, ReviewWorkdaySearchProcess, VerificationProcess, EmailVerificationProcess, CaptchaVerificationProcess, CloudflareVerificationProcess, ReviewWorkdaySearchProcess
+from agents.state import ApplicationState, MiddlePageDecision, ClickAction, MultipleQuestionItem, MultipleQuestionGrouping, MultipleQuestion, AllElementsItem, AllElementsGrouping, AllElements, CurrentPage, CookiesProcess, DecidePage, ApplyProcess, SignupProcess, FormsAction, PageAction, PageDecision, NewCookiesProcess, AITokens, QuestionProcess, AnswerItem, MarkdownProcess, ReviewMarkdownProcess, CompleteMarkdownProcess, ReviewClickAndViewProcess, FindIcon, ReviewQuestionProcess, SearchProcess, ReviewSearchProcess, CompleteSearchProcess, FindTimeProcess, TextTimeProcess, ReviewTimeProcess, CalendarTimeProcess, ReviewFindTimeProcess, ExtraStepsProcess, SetupSelectProcess, QuickSelectProcess, ReviewQuickProcess, QuickTimeProcess, DropdownProcess, QuickSearchProcess, QuickSearchOptions, CheckUsedEnter, FindResumeProcess, TextTimeProcess, WaitProcess, ReviewWorkdaySearchProcess, VerificationProcess, EmailVerificationProcess, CaptchaVerificationProcess, CloudflareVerificationProcess, ReviewWorkdaySearchProcess, QuickWorkableTimeProcess
 import io
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
@@ -106,6 +106,7 @@ verification_process_llm2 = llm2.with_structured_output(VerificationProcess, inc
 email_verification_process_llm2 = llm2.with_structured_output(EmailVerificationProcess, include_raw=True)
 captcha_verification_process_llm2 = llm2.with_structured_output(CaptchaVerificationProcess, include_raw=True)
 cloudflare_verification_process_llm2 = llm2.with_structured_output(CloudflareVerificationProcess, include_raw=True)
+quick_workable_time_process_llm2 = llm2.with_structured_output(QuickWorkableTimeProcess, include_raw=True)
 
 url = "https://www.allstate.jobs/job/23890328/software-engineering-manager-java-/"
 url = "https://www.allstate.jobs/job/23927829/software-engineer-all-levels-/"
@@ -388,6 +389,183 @@ def get_active_element(state: ApplicationState, return_element=False):
         print(f"JavaScript focus error: {e}")
 
     return None
+
+def find_active_element(
+    page,
+    target_id: str = None,
+    target_placeholder: str = None,
+    target_tag: str = None
+):
+
+    # Universal element validation
+    def matches_element(element):
+
+        if element is None:
+            return False
+
+        details = element.evaluate("""
+            element => ({
+                id: element.getAttribute("id") || "",
+                placeholder: element.getAttribute("placeholder") || "",
+                tag: element.tagName.toLowerCase()
+            })
+        """)
+        print(f"details of element: {details}")
+
+        id_match = (
+            target_id is not None and
+            details["id"] == target_id
+        )
+
+        placeholder_match = (
+            target_placeholder is not None and
+            target_placeholder.lower() in details["placeholder"].lower()
+        )
+
+        tag_match = (
+            target_tag is None or
+            details["tag"] == target_tag.lower()
+        )
+
+        return tag_match and (id_match or placeholder_match)
+
+    # --------------------------------------------
+    # Path 1: Standard Playwright focus
+    # --------------------------------------------
+    print("Find active element: Path 1 - Playwright focus")
+
+    try:
+        locator = page.locator(":focus")
+
+        for index in range(locator.count()):
+
+            focused = locator.nth(index).element_handle(
+                timeout=1000
+            )
+
+            if focused is None:
+                continue
+
+            try:
+                if matches_element(focused):
+                    print("Active element found through Path 1")
+                    return True, focused
+
+            except Exception as e:
+                print(f"Path 1 validation error: {e}")
+
+            focused.dispose()
+
+    except Exception as e:
+        print(f"Path 1 focus error: {e}")
+
+    # --------------------------------------------
+    # Path 2: Direct JavaScript activeElement
+    # --------------------------------------------
+    print("Find active element: Path 2 - JavaScript activeElement")
+
+    try:
+        handle = page.evaluate_handle("""
+            () => document.activeElement
+        """)
+
+        focused = handle.as_element()
+
+        try:
+            if matches_element(focused):
+                print("Active element found through Path 2")
+                return True, focused
+
+        except Exception as e:
+            print(f"Path 2 validation error: {e}")
+
+        handle.dispose()
+
+    except Exception as e:
+        print(f"Path 2 activeElement error: {e}")
+
+    # --------------------------------------------
+    # Path 3: All frames and nested Shadow DOM
+    # --------------------------------------------
+    print("Find active element: Path 3 - Frames and Shadow DOM")
+
+    for frame in page.frames:
+        try:
+            handle = frame.evaluate_handle("""
+                ({
+                    target_id,
+                    target_placeholder,
+                    target_tag,
+                    require_focus
+                }) => {
+
+                    if (require_focus && !document.hasFocus()) {
+                        return null;
+                    }
+
+                    let focused = document.activeElement;
+
+                    while (focused) {
+
+                        const id =
+                            focused.getAttribute("id") || "";
+
+                        const placeholder =
+                            focused.getAttribute("placeholder") || "";
+
+                        const tag =
+                            focused.tagName.toLowerCase();
+
+                        const idMatch =
+                            target_id !== null &&
+                            id === target_id;
+
+                        const placeholderMatch =
+                            target_placeholder !== null &&
+                            placeholder.toLowerCase().includes(
+                                target_placeholder.toLowerCase()
+                            );
+
+                        const tagMatch =
+                            target_tag === null ||
+                            tag === target_tag.toLowerCase();
+
+                        if (
+                            tagMatch &&
+                            (idMatch || placeholderMatch)
+                        ) {
+                            return focused;
+                        }
+
+                        focused =
+                            focused.shadowRoot?.activeElement || null;
+                    }
+
+                    return null;
+                }
+            """, {
+                "target_id": target_id,
+                "target_placeholder": target_placeholder,
+                "target_tag": target_tag,
+                "require_focus": frame != page.main_frame
+            })
+
+            focused = handle.as_element()
+
+            if focused is not None:
+                print("Active element found through Path 3")
+                print(f"Frame URL: {frame.url}")
+                return True, focused
+
+            handle.dispose()
+
+        except Exception as e:
+            print(f"Path 3 frame error: {e}")
+
+    # All detection paths failed
+    print("All active element detection paths failed")
+
+    return False, None
 
 def page_loaded(state: ApplicationState):
     page = state["current_page"]["page"]
@@ -1257,7 +1435,7 @@ def answser_question_process(state: ApplicationState):
     all_reasons = []
 
     previous_answers = []
-    print(f"user profile: {state["user_profile"]}")
+    previous_encoded_bytes = ""
 
     for attempt in range(5):
         encoded_bytes, full_page_width, full_page_height = screenshot_process(state=state, viewport=True)
@@ -1265,7 +1443,7 @@ def answser_question_process(state: ApplicationState):
         decoded_bytes2 = base64.b64decode(encoded_bytes2.encode("utf-8"))
         buffer = io.BytesIO(decoded_bytes2)
         image = Image.open(buffer)
-        # image.show()
+        image.show()
         page_elements = []
         for i in range(len(boxes_details)):
             current_box = boxes_details[i]
@@ -1304,8 +1482,8 @@ upload_cover_letter: Cover-letter upload field. Requires icon.
 extra_steps: we use this for time questions, dropdown questions, or when we need to search to answer the question. Requires icon + Current Question with guidance between (search, dropdown, time).
 click_and_view: Click only when it reveals additional fields/questions that must be completed. Requires icon + question.
 save: we use this to click and save an entry
-submit: Finalize or advance the completed page/section or submit application (you should always have except in rare situations like there is not submit/advance/continue icon on the page). Requires icon. (use this for applyr or cookies, use submit for those).
-submit: Should also be used to start an application page or accept cookies.
+submit: Finalize or advance the completed page/section or submit application (you should always have except in rare situations like there is not submit/advance/continue icon on the page). Requires icon. (use this for applyr, use submit action for apply).
+cookies: Should be used to accept cookies. Requires icon.
 
 IMPORTANT
 - Use click for visible choices such as radio buttons and checkboxes.
@@ -1354,11 +1532,14 @@ save: [action, icon, reason]
 
 submit: [action, icon, reason]
 
+cookies: [action, icon, reason]
+
+
 ACTIONS
 
 Example:
 
-items: [["verification", "Verify your email"], ["skip"], ["fill", 28, {state["user_profile"]["email"]}], ["delete", 5] ["delete_and_fill", 75, "{state["user_profile"]["country"]}], ["delete_and_click", 76, "Get rid of unwanted"], ["click", 32], ["upload_resume", 50], ["upload_cover_letter", 52], ["extra_steps", 20, "What skills do you have"] ["click_and_view", 22, "Add More Work Experience"], ["save", 88], ["submit", 30]]
+items: [["verification", "Verify your email"], ["skip"], ["fill", 28, {state["user_profile"]["email"]}], ["delete", 5] ["delete_and_fill", 75, "{state["user_profile"]["country"]}], ["delete_and_click", 76, "Get rid of unwanted"], ["click", 32], ["upload_resume", 50], ["upload_cover_letter", 52], ["extra_steps", 20, "What skills do you have"] ["click_and_view", 22, "Add More Work Experience"], ["save", 88], ["submit", 30], ["cookies", 50]]
 error: yes there was an error on checking a box and I handled it by clicking a box to fix it.
 
 Current Attempt on Page: {attempt}
@@ -1488,7 +1669,7 @@ User Profile: {state["user_profile"]}
         context = state.get("context")
         page_count = len(context.pages)
         state = action_process(ai_answers=ai_answers, boxes_details=boxes_details, state=state, full_page_width=full_page_width, full_page_height=full_page_height, page_count=page_count)
-        state, decision, all_reasons = review_answer_question_process(state=state, all_text=all_text, all_reasons=all_reasons)
+        state, decision, all_reasons, previous_encoded_bytes = review_answer_question_process(state=state, all_text=all_text, all_reasons=all_reasons, previous_encoded_bytes=previous_encoded_bytes)
         if len(all_text) > 3:
             del all_text[-1]
         if decision == "same_form":
@@ -1510,7 +1691,7 @@ User Profile: {state["user_profile"]}
     state["leaving_reason"] = "Max tries for the forms process"
     return state
 
-def review_answer_question_process(state: ApplicationState, all_text: list[str], all_reasons: list[str]):
+def review_answer_question_process(state: ApplicationState, all_text: list[str], all_reasons: list[str], previous_encoded_bytes: str):
     time.sleep(4.5)
     page = state["current_page"]["page"]
     encoded_bytes, full_page_width, full_page_height = screenshot_process(state=state)
@@ -1519,7 +1700,26 @@ def review_answer_question_process(state: ApplicationState, all_text: list[str],
     decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
-    # image.show()
+    image.show()
+
+    if len(previous_encoded_bytes) > 1:
+        # ── Crop Previous Image ────────────────────────
+        previous_decoded_bytes = base64.b64decode(previous_encoded_bytes.encode("utf-8"))
+        previous_buffer = io.BytesIO(previous_decoded_bytes)
+        previous_image = Image.open(previous_buffer)
+
+        previous_image = previous_image.crop((
+            0,
+            0,
+            previous_image.width,
+            min(1000, previous_image.height)
+        ))
+
+        previous_cropped_buffer = io.BytesIO()
+        previous_image.save(previous_cropped_buffer, format="PNG")
+        previous_cropped_encoded_bytes = base64.b64encode(
+            previous_cropped_buffer.getvalue()
+        ).decode("utf-8")
 
     full_text = page.locator("body").inner_text()
 
@@ -1528,12 +1728,14 @@ def review_answer_question_process(state: ApplicationState, all_text: list[str],
     print(f"all reasons: {all_reasons}")
     prompt = f"""
 Your an AI Applicant helper and your job is to look at the two different lists of body text and determine.
-1. same_form - The questions on the page are mostly the same.
-2. new_form - The questions on the page are new.
+1. same_form - They body text and images are asking us the same questions.
+2. new_form - They are asking us different question for the application.
 3. different_page - This new page text is not questions and are something different.
 4. complete - If you see a message or look within the photo and see that the application is complete and fully submitted mark this as complete.
 
-Look at the image to determine if the application is fully complete and submitted.
+same_form doesn't mean we are in the same application by the way, we will/should always be in the same application process, but we need to know when the page is different or the same.
+
+Look at the image(s) to determine if the application is fully complete and submitted.
 
 Old Page Text: {all_text[0]}
 
@@ -1562,15 +1764,27 @@ Ex 3:
 Ex 4:
 {{decision: complete, reason: your reason}}
 """
-    response = review_question_process_llm3.invoke([
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded_bytes}"}}
-            ]
-        }
-    ])
+    if len(previous_encoded_bytes) > 1:
+        response = review_question_process_llm3.invoke([
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{previous_cropped_encoded_bytes}"}},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded_bytes}"}}
+                ]
+            }
+        ])
+    else:
+        response = review_question_process_llm3.invoke([
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded_bytes}"}}
+                ]
+            }
+        ])
     state["total_ai_calls"] += 1
     print(f"total ai calls: {state['total_ai_calls']}")
     details = response["raw"]
@@ -1582,7 +1796,6 @@ Ex 4:
         state["signup_action"] = "total_cost"
         state["leaving_reason"] = f"The cost extended above $0.10 at the review signup page process with the total being ${total_cost}"
 
-
     answers = response["parsed"]
     print(f"Review Answers: {answers}")
     decision = answers.get("decision")
@@ -1590,20 +1803,28 @@ Ex 4:
     if decision == "complete":
         state["signup_action"] = "complete"
         state["leaving_reason"] = reason
+
+    previous_encoded_bytes = encoded_bytes
+
     total_cost = state["token_usage"]["total_cost"]
     if total_cost >= 0.10:
         state["leaving_reason"] = "Total cost greater than $0.10"
         state["signup_action"] = "total_cost"
-        return state, "total_cost", all_reasons
+        return state, "total_cost", all_reasons, previous_encoded_bytes
+
     verification_action = answers.get("verification_action")
     if verification_action == "exit":
         state["signup_action"] = "exit"
 
     all_reasons.append(reason)
-    return state, decision, all_reasons
+    return state, decision, all_reasons, previous_encoded_bytes
 
 def action_process(ai_answers: list[list], boxes_details: list[dict], state: ApplicationState, full_page_width: int, full_page_height: int, process=None, page_count=None):
-    ai_answers.sort(key=lambda x: {"verification": 0, "skip": 1, "fill": 2, "delete_and_fill": 3, "delete": 4, "delete_and_click": 5, "click": 6, "extra_steps": 7, "upload_resume": 8, "upload_cover_letter": 9, "save": 10, "click_and_view": 11, "add_more": 12, "submit": 13}.get(x[0].lower(), 999))
+    page = state["current_page"]["page"]
+    if "recruiting" in page.url.lower():
+        ai_answers.sort(key=lambda x: {"cookies": 0, "upload_resume": 1, "upload_cover_letter": 2, "extra_steps": 2, "fill": 3, "delete_and_fill": 4, "delete": 5, "delete_and_click": 6, "click": 7, "verification": 8, "save": 11, "click_and_view": 12, "add_more": 13, "submit": 14}.get(x[0].lower(), 999))
+    else:
+        ai_answers.sort(key=lambda x: {"cookies": 0, "skip": 1, "extra_steps": 2, "fill": 3, "delete_and_fill": 4, "delete": 5, "delete_and_click": 6, "click": 7, "verification": 8, "upload_resume": 9, "upload_cover_letter": 10, "save": 11, "click_and_view": 12, "add_more": 13, "submit": 14}.get(x[0].lower(), 999))
     click_and_view_count = 0
     print(f"ai answers: {ai_answers}")
     for l in range(len(ai_answers)):
@@ -2432,20 +2653,21 @@ def execute_action(current_answer: list, current_box: dict, full_page_width: int
             option_difference = desired_option - current_option
             if option_difference == 0:
                 time.sleep(0.5)
-                pyautogui.hotkey("enter")
+                page.keyboard.press("Enter")
 
             elif option_difference > 0:
                 for i in range(option_difference):
-                    pyautogui.hotkey("down")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
+                    page.keyboard.press("ArrowDown")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                
                     time.sleep(0.1)
                 time.sleep(0.5)
-                pyautogui.hotkey("enter")
+                page.keyboard.press("Enter")
             else:
                 for i in range(abs(option_difference)):
-                    pyautogui.hotkey("up")
+                    page.keyboard.press("ArrowUp")
                     time.sleep(0.1)
                 time.sleep(0.5)
-                pyautogui.hotkey("enter")
+                page.keyboard.press("Enter")
+
     elif action == "white_pixel":
         white_x, white_y = empty_pixel_process(state=state)
         if (white_x is not None and white_y is not None and math.isfinite(white_x) and math.isfinite(white_y)):
@@ -2626,7 +2848,7 @@ def execute_action(current_answer: list, current_box: dict, full_page_width: int
         if new_page_count > page_count:
             all_pages = context.pages
             all_pages[-1].close()     
-    elif action == "submit":
+    elif action == "submit" or action == "cookies":
         try:
             current_height = page.evaluate("""() => { return Math.max( document.body.scrollHeight, document.body.offsetHeight, document.documentElement.offsetHeight, document.documentElement.scrollHeight, document.body.clientHeight, document.documentElement.clientHeight); }""")
             if current_height == full_page_height:
@@ -3492,150 +3714,6 @@ def check_used_enter_search_options(
 
     return False, used_enter, [], state
 
-def check_used_enter(current_answer: list, list_text: list[str], before_text: str, old_encoded_bytes: str, old_boxes_details: list[dict], old_page_height: int, cut_off_height: int, state: ApplicationState):
-    page = state["current_page"]["page"]
-    encoded_bytes, full_page_width, full_page_height = screenshot_process(state=state)
-    do_not_use, boxes_details, full_page_width1, full_page_height1 = omniparser_process(encoded_bytes=encoded_bytes, state=state)
-    if full_page_height == old_page_height:
-        print("used pixel image cropping inside of check used enter")
-        encoded_bytes, min_cut_off_height, max_cut_off_height = pixel_image_cropping(encoded_bytes1=old_encoded_bytes, encoded_bytes2=encoded_bytes)
-    else:
-        print("used cropped image process inside of check used enter")
-        encoded_bytes, min_cut_off_height, max_cut_off_height = cropped_image_process(encoded_bytes1=old_encoded_bytes, boxes_details1=old_boxes_details, old_page_height=old_page_height, encoded_bytes2=encoded_bytes, boxes_details2=boxes_details, state=state)
-    encoded_bytes, boxes_details, full_page_width2, full_page_height2 = omniparser_process(encoded_bytes=encoded_bytes, state=state)
-    page_elements = []
-    for i in range(len(boxes_details)):
-        current_box = boxes_details[i]
-        icon = current_box["icon"]
-        box_type = current_box["type"]
-        bbox = current_box["bbox"]
-        coordinates = [round(bbox[0], 4), round(bbox[1], 4), round(bbox[2], 4), round(bbox[3], 4)]
-        content = current_box["content"]
-        page_elements.append([icon, box_type, coordinates, content])
-    body_text = page.locator("body").inner_text() or ""
-    prompt = f"""
-You're an AI Applicant Helper in the check search enter process.
-
-You will only be looking at the current question and no other questions.
-
-Current Question: {current_answer}
-
-List of Searches: {list_text}
-
-Page Elements: {page_elements}
-
-You have 3 goals
-
-1. Determine if options are shown
-2. Determine if there was an error caused by the search
-3. Give us a list of backup searches
-
-If there are options/dropdown options shown for the current question mark options_shown as True, if there are no options/dropdown options shown mark options_shown as False.
-
-Next you need to look at the before and after text as well as the image to determine if there was an error caused by pressing enter.
-
-Error shown Subprocess:
-
-1. Look at the before and current text, if there is error text in the before text that means that this error was already present before and you should mark error_caused as False, if there isn’t an error indications in the before text then mark error_caused as True.
-2. If there is an error_caused then you need to look at the page elements to find the icon to enter our backup searches.
-
-Before Text: {before_text}
-
-Current Text: {body_text}
-
-Next you need to give a list of backup searches options to search for the Current Question
-
-Follow this subprocess to give backup searches options options.
-
-1. Look at the Current Question
-2. Look at the User Profile
-3. Respond with a list that contains one ONE WORD per search or searches
-
-Ex: [skill, Carolina, Wyoming]
-
-Ex: [skills]
-
-DON’T HAVE MULTIPLE WORDS
-
-Example Response 1:
-
-{{
-    options_shown: True
-
-    error_caused: False
-
-    backup_searches: [],
-
-    icon: -1
-
-    Since options are shown for the current question that means no errors are caused. Also it means we don’t need any backup searches. No icon needed so I chose -1
-}}
-
-Example Response 2:
-
-{{
-    options_shown: False,
-
-    error_caused: False,
-
-    backup_searches: [Louisburg],
-
-    icon: -1
-
-    There is no dropdown options shown. There is error in both the before and current text meaning the error was not caused by pressing enter. We gave a backup searches options to the former search. No icon needed so I choose -1.
-}}
-
-Example Response 3:
-
-{{
-    options_shown: False,
-
-    error_caused: True,
-
-    backup_searches: [skill1, skill8, skill10],
-
-    icon: 12
-
-    There is no dropdown options shown. There is no error in the before text but error in the current text making error_caused True. We looked at the User Profile for backup Searches. Based on the image and the Page Elements we are choosing icon 12 to enter more searches.
-}}
-
-USER PROFILE
-User Profile: {state["user_profile"]}
-"""
-    response = check_used_enter_llm2.invoke([
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded_bytes}"}}
-            ]
-        }
-    ])
-    details = response["raw"]
-    new_tokens, model_name = details_process(details=details)
-    state = ai_token_tracker(new_tokens=new_tokens, model_name=model_name, state=state)
-    answer = response["parsed"]
-    print(f"check used enter answer: {answer}")
-    options_shown = answer.get("options_shown")
-    caused_error = answer.get("caused_error")
-    backup_searches = answer.get("backup_searches")
-    icon = answer.get("icon")
-    if not options_shown and caused_error:
-        context = state.get("context")
-        page_count = len(context.pages)
-        new_answer = ["click", icon]
-        current_box = boxes_details[icon]
-        current_bbox = current_box["bbox"]
-        if min_cut_off_height is None or max_cut_off_height is None:
-            new_page_height = full_page_height
-        else:
-            new_page_height = max_cut_off_height - min_cut_off_height
-        desired_box = cropped_coordinates_process(min_cut_off_height=min_cut_off_height, full_page_height1=full_page_height, full_page_height2=new_page_height, desired_bbox=current_bbox)
-        current_box["bbox"] = desired_box
-        middle_x, middle_y = coordinates_process(coordinates=desired_box, full_page_width=full_page_width, full_page_height=full_page_height)
-        state = execute_action(current_answer=new_answer, current_box=current_box, full_page_width=full_page_width, full_page_height=full_page_height, page_count=page_count, process=True, state=state)
-    return options_shown, caused_error, backup_searches, state
-
 def check_used_enter(
     current_answer: list,
     list_text: list[str],
@@ -3688,6 +3766,55 @@ def check_used_enter(
         encoded_bytes=encoded_bytes,
         state=state
     )
+    decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
+    buffer = io.BytesIO(decoded_bytes)
+    image = Image.open(buffer)
+    image.show()
+
+    page.keyboard.press("Enter")
+    time.sleep(4)
+
+    encoded_bytes2, full_page_width, full_page_height = screenshot_process(
+        state=state
+    )
+
+    if full_page_height == old_page_height:
+
+        print("used pixel image cropping inside of check used enter")
+
+        encoded_bytes2, min_cut_off_height, max_cut_off_height = pixel_image_cropping(
+            encoded_bytes1=old_encoded_bytes,
+            encoded_bytes2=encoded_bytes2
+        )
+
+    else:
+
+        print("used cropped image process inside of check used enter")
+
+        do_not_use, boxes_details, full_page_width1, full_page_height1 = omniparser_process(
+            encoded_bytes=encoded_bytes2,
+            state=state
+        )
+
+        encoded_bytes2, min_cut_off_height, max_cut_off_height = cropped_image_process(
+            encoded_bytes1=old_encoded_bytes,
+            boxes_details1=old_boxes_details,
+            old_page_height=old_page_height,
+            encoded_bytes2=encoded_bytes2,
+            boxes_details2=boxes_details,
+            cut_off_height=cut_off_height,
+            full_page_width=full_page_width,
+            state=state
+        )
+
+    encoded_bytes2, boxes_details, full_page_width2, full_page_height2 = omniparser_process(
+        encoded_bytes=encoded_bytes2,
+        state=state
+    )
+    decoded_bytes = base64.b64decode(encoded_bytes2.encode("utf-8"))
+    buffer = io.BytesIO(decoded_bytes)
+    image = Image.open(buffer)
+    image.show()
 
     page_elements = []
 
@@ -3740,27 +3867,26 @@ Before Text: {before_text}
 
 Current Text: {body_text}
 
-You have 4 goals:
+You have 6 goals:
 
 1. Determine whether pressing Enter caused an error.
 2. Determine whether pressing Enter automatically selected
    an option instead of searching.
+3. Determine if options/dropdown options are shown in image 1.
+4. Determine if options/dropdown options are shown in image 2.
 3. Determine whether valid dropdown options are currently shown.
 4. Find the icon that will allow us to enter our search text again.
 
 
 OPTIONS SHOWN SUBPROCESS:
 
-1. Determine if there are valid dropdown options shown for
-   the current question.
+1. Look at Image 1 and see if the current question has options/dropdown options
+- If they do have options/dropdown options mark that image1_options as True
+- If they do not have options/dropdown options mark image1_options as False
 
-2. If there are valid dropdown options shown and pressing
-   Enter did not cause an error or automatically select an
-   option, mark caused_error as False and options_shown as True.
-
-3. If there are no options shown, mark options_shown as False,
-   and continue with the Error Detection subprocess to
-   determine caused_error as True or False.
+2. Look at Image 2 and see if the current question has options/dropdown options
+- If they do have options/dropdown options mark that image2_options as True
+- If they do not have options/dropdown options mark image2_options as False
 
 
 ERROR DETECTION SUBPROCESS:
@@ -3937,6 +4063,8 @@ EXAMPLE RESPONSE 2:
     "options_shown": False,
     "caused_error": False,
     "backup_searches": ["Charlotte", "Carolina"],
+    image1_options: False,
+    image2_options: True,
     "icon": 12,
     "reason": "The original search text is still inside of the
     search input but no selectable dropdown options appeared.
@@ -3951,6 +4079,8 @@ EXAMPLE RESPONSE 3:
     "options_shown": False,
     "caused_error": True,
     "backup_searches": ["Charlotte", "Carolina"],
+    image1_options: False,
+    image2_options: True
     "icon": 12,
     "reason": "Pressing Enter caused a new validation error
     that was not present in the Before Text. Icon 12 will
@@ -3964,7 +4094,9 @@ EXAMPLE RESPONSE 4:
 {{
     "options_shown": False,
     "caused_error": True,
-    "backup_searches": ["Charlotte", "Carolina"],
+    "backup_searches": ["Charlotte", "Carolina"],e
+    image1_options: False,
+    image2_options: True,
     "icon": 8,
     "reason": "Pressing Enter automatically selected a dropdown
     option. The original search text is no longer inside of
@@ -4006,6 +4138,12 @@ User Profile: {state["user_profile"]}
                     "image_url": {
                         "url": f"data:image/png;base64,{encoded_bytes}"
                     }
+                },
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/png;base64,{encoded_bytes2}"
+                    }
                 }
             ]
         }
@@ -4029,46 +4167,55 @@ User Profile: {state["user_profile"]}
 
     print(f"check used enter answer: {answer}")
 
-    options_shown = answer.get("options_shown", False)
+    image1_options = answer.get("image1_options", False)
+    image2_options = answer.get("image2_options", False)
     caused_error = answer.get("caused_error", False)
     backup_searches = answer.get("backup_searches") or []
     icon = answer.get("icon", -1)
 
-    if caused_error:
-        options_shown = False
-
-    if options_shown:
+    if image1_options or image2_options:
         backup_searches = []
 
-    if not options_shown:
+    if not image2_options:
 
         action_text = None
 
-        if caused_error:
+        if image1_options:
 
-            action_text = list_text[0]
+            if list_text:
+                action_text = list_text[0]
 
-            print(f"Enter caused an error, reentering original text: {action_text}")
+                print(f"Reentering original search text: {action_text}")
 
-        elif len(list_text) > 1:
+        elif not image1_options:
 
-            action_text = list_text[1]
+            if len(list_text) > 1:
 
-            print(f"No options shown, entering next search text: {action_text}")
+                action_text = list_text[1]
 
-        elif len(backup_searches) > 0:
+                print(f"No options shown, entering next search text: {action_text}")
 
-            action_text = backup_searches[0]
+            elif len(backup_searches) > 0:
 
-            print(f"No remaining searches, entering first backup search: {action_text}")
+                action_text = backup_searches[0]
 
-        else:
+                print(f"No remaining searches, entering first backup search: {action_text}")
 
-            print("No remaining search text or backup searches available")
+            else:
+
+                print("No remaining search text or backup searches available")
 
         if action_text is not None:
 
-            if icon is not None and 0 <= icon < len(boxes_details):
+            action_complete = False
+
+            # Path 1: Check if the provided icon is valid
+            if (
+                isinstance(icon, int)
+                and not isinstance(icon, bool)
+                and 0 <= icon < len(boxes_details)
+                and "bbox" in boxes_details[icon]
+            ):
 
                 context = state.get("context")
                 page_count = len(context.pages)
@@ -4107,9 +4254,40 @@ User Profile: {state["user_profile"]}
                     state=state
                 )
 
+                action_complete = True
+
+            # Path 2: Find icon if the provided icon is invalid
+            else:
+
+                print(f"Invalid icon provided: {icon}")
+                print("Going through find icon process")
+
+                found_icon, page_x, page_y, state = find_icon(
+                    current_answer=current_answer,
+                    state=state
+                )
+
+                if page_x is not None and page_y is not None:
+
+                    page = state["current_page"]["page"]
+
+                    page.mouse.click(page_x, page_y)
+
+                    page.keyboard.press("ControlOrMeta+a")
+                    page.keyboard.press("Backspace")
+                    page.keyboard.type(action_text)
+
+                    action_complete = True
+
+                else:
+
+                    print("Find icon process failed")
+
+            if action_complete:
+
                 time.sleep(1)
 
-                if options_shown == False and caused_error == False:
+                if not image1_options and not caused_error:
 
                     print(f"Pressing Enter for search text: {action_text}")
 
@@ -4117,15 +4295,12 @@ User Profile: {state["user_profile"]}
 
                     time.sleep(1)
 
-            else:
-
-                print(f"Invalid icon provided for delete_and_fill: {icon}")
-
-    print(f"Options shown: {options_shown}")
+    print(f"image1 options: {image1_options}")
+    print(f"image2 options: {image2_options}")
     print(f"Caused error: {caused_error}")
     print(f"Backup searches: {backup_searches}")
 
-    return options_shown, caused_error, backup_searches, state
+    return image1_options, image2_options, caused_error, backup_searches, state
 
 def quick_select_process(current_answer: dict, old_encoded_bytes: str, old_boxes_details: list[dict], old_page_height: int, cut_off_height: int, state: ApplicationState):
     page = state["current_page"]["page"]
@@ -4256,7 +4431,6 @@ User Profile: {state["user_profile"]}
 
     return complete, state
 
-
 def adaptive_select_process(current_answer: dict, total_options: list[str], old_encoded_bytes: str, old_boxes_details: list[dict], old_page_height: int, cut_off_height: int, state: ApplicationState):
     page = state["current_page"]["page"]
     total = []
@@ -4304,6 +4478,1061 @@ User Profile: {state["user_profile"]}
     print(f"adaptive select answer: {answer}")
     desired_option = answer.get("desired_option")
     return desired_option, state
+
+def quick_workable_time_process(current_answer: dict, placeholder: str, old_encoded_bytes: str, old_boxes_details: list[dict], old_page_height: int, cut_off_height: int, state: ApplicationState):
+    page = state["current_page"]["page"]
+    prompt = f"""
+You're an AI Applicant Helper in the quick workable time process.
+Here is the Current Question: {current_answer}
+Here is the placeholder: {placeholder}
+
+You're job is to look at the current Current Question, placeholder, anad the User Profile to answer the current question with the format that the placeholder.
+Only response to the parts that needs to be answered based on the placeholder.
+
+day: int | None
+month: int | None
+year: int | None
+
+Example 1:
+{{
+day: None
+month: 12
+year: 2026
+
+The placeholder showcases MM/YYYY so we are responding with month and year
+}}
+
+Example 2:
+{{
+day: 31
+month: 10
+year: 2028
+
+The placeholder showcases DD/MM/YYYY so we need to response in all 3 sections in day, month, and year. 
+}}
+
+Example 3:
+{{
+day: None
+month: None
+year: 2029
+
+The placeholder showcases YYYY so we need to only respond to the year section
+}}
+
+User Profile: {state["user_profile"]}
+""" 
+    response = quick_workable_time_process_llm2.invoke([
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt}
+            ]
+        }
+    ])
+    details = response["raw"]
+    new_tokens, model_name = details_process(details=details)
+    state = ai_token_tracker(new_tokens=new_tokens, model_name=model_name, state=state)
+    answer = response["parsed"]
+    print(f"quick workable time answer: {answer}")
+    day = answer.get("day")
+    month = answer.get("month")
+    year = answer.get("year")
+
+def quick_workable_time_process(
+    current_answer: dict,
+    placeholder: str,
+    old_encoded_bytes: str,
+    old_boxes_details: list[dict],
+    old_page_height: int,
+    cut_off_height: int,
+    state: ApplicationState
+):
+    page = state["current_page"]["page"]
+
+    active_element = None
+    detection_path = None
+    placeholder = None
+
+    # Path 1: Playwright focus
+    for frame in page.frames:
+        try:
+            element = frame.locator("input:focus").first
+
+            if element.count() == 0:
+                continue
+
+            current_placeholder = (
+                element.get_attribute("placeholder", timeout=1000) or ""
+            )
+
+            if "yyyy" in current_placeholder.lower():
+                active_element = element.element_handle(timeout=1000)
+                placeholder = current_placeholder
+                detection_path = "focus"
+                break
+
+        except Exception as e:
+            print(f"Workable focus error: {e}")
+
+    # Path 2: JavaScript document.activeElement
+    if active_element is None:
+        for frame in page.frames:
+            try:
+                element = frame.evaluate_handle("""
+                    () => {
+                        if (!document.hasFocus()) {
+                            return null;
+                        }
+
+                        let element = document.activeElement;
+
+                        while (element?.shadowRoot?.activeElement) {
+                            element = element.shadowRoot.activeElement;
+                        }
+
+                        if (element?.tagName !== "INPUT") {
+                            return null;
+                        }
+
+                        const placeholder =
+                            element.getAttribute("placeholder") || "";
+
+                        if (!placeholder.toLowerCase().includes("yyyy")) {
+                            return null;
+                        }
+
+                        return element;
+                    }
+                """).as_element()
+
+                if element is not None:
+                    active_element = element
+                    placeholder = element.get_attribute("placeholder")
+                    detection_path = "activeElement"
+                    break
+
+            except Exception as e:
+                print(f"Workable activeElement error: {e}")
+
+    # Path 3: JavaScript querySelector
+    if active_element is None:
+        for frame in page.frames:
+            try:
+                element = frame.evaluate_handle("""
+                    () => {
+                        if (!document.hasFocus()) {
+                            return null;
+                        }
+
+                        const element = document.querySelector("input:focus");
+
+                        if (!element) {
+                            return null;
+                        }
+
+                        const placeholder =
+                            element.getAttribute("placeholder") || "";
+
+                        if (!placeholder.toLowerCase().includes("yyyy")) {
+                            return null;
+                        }
+
+                        return element;
+                    }
+                """).as_element()
+
+                if element is not None:
+                    active_element = element
+                    placeholder = element.get_attribute("placeholder")
+                    detection_path = "querySelector"
+                    break
+
+            except Exception as e:
+                print(f"Workable querySelector error: {e}")
+
+    # All three detection paths failed
+    if active_element is None:
+        print("Workable time element not found")
+        return False, state
+
+    element_id = active_element.get_attribute("id")
+
+    print(f"Workable detection path: {detection_path}")
+    print(f"Workable element ID: {element_id}")
+    print(f"Workable placeholder: {placeholder}")
+
+    prompt = f"""
+You're an AI Applicant Helper in the quick workable time process.
+Here is the Current Question: {current_answer}
+Here is the placeholder: {placeholder}
+
+You're job is to look at the current Current Question, placeholder, anad the User Profile to answer the current question with the format that the placeholder.
+Only response to the parts that needs to be answered based on the placeholder.
+
+day: int | None
+month: int | None
+year: int | None
+
+Example 1:
+{{
+day: None
+month: 12
+year: 2026
+
+The placeholder showcases MM/YYYY so we are responding with month and year
+}}
+
+Example 2:
+{{
+day: 31
+month: 10
+year: 2028
+
+The placeholder showcases DD/MM/YYYY so we need to response in all 3 sections in day, month, and year. 
+}}
+
+Example 3:
+{{
+day: None
+month: None
+year: 2029
+
+The placeholder showcases YYYY so we need to only respond to the year section
+}}
+
+User Profile: {state["user_profile"]}
+"""
+    response = quick_workable_time_process_llm2.invoke([
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt}
+            ]
+        }
+    ])
+
+    details = response["raw"]
+
+    new_tokens, model_name = details_process(details=details)
+
+    state = ai_token_tracker(
+        new_tokens=new_tokens,
+        model_name=model_name,
+        state=state
+    )
+
+    answer = response["parsed"]
+
+    print(f"quick workable time answer: {answer}")
+
+    day = answer.get("day")
+    month = answer.get("month")
+    year = answer.get("year")
+
+    # Format the answer based on the placeholder
+    formatted_answer = placeholder.upper()
+
+    if "YYYY" in formatted_answer:
+        if year is None:
+            return False, state
+
+        formatted_answer = formatted_answer.replace(
+            "YYYY", f"{year:04d}"
+        )
+
+    if "MM" in formatted_answer:
+        if month is None:
+            return False, state
+
+        formatted_answer = formatted_answer.replace(
+            "MM", f"{month:02d}"
+        )
+
+    if "DD" in formatted_answer:
+        if day is None:
+            return False, state
+
+        formatted_answer = formatted_answer.replace(
+            "DD", f"{day:02d}"
+        )
+
+    print(f"Workable formatted answer: {formatted_answer}")
+
+    # Fill through the successful detection path
+    try:
+        if detection_path == "focus":
+            active_element.fill(
+                formatted_answer,
+                timeout=2000
+            )
+
+            complete = (
+                active_element.input_value() == formatted_answer
+            )
+
+            if complete:
+                return True, state
+
+        # JavaScript path or fallback if fill did not work
+        complete = active_element.evaluate("""
+            (element, value) => {
+                if (!element.isConnected) {
+                    return false;
+                }
+
+                element.value = value;
+
+                element.dispatchEvent(
+                    new Event("input", { bubbles: true })
+                );
+
+                element.dispatchEvent(
+                    new Event("change", { bubbles: true })
+                );
+
+                return element.value === value;
+            }
+        """, formatted_answer)
+
+        print(f"Workable time complete: {complete}")
+
+        return complete, state
+
+    except Exception as e:
+        print(f"Workable time input error: {e}")
+        return False, state
+
+def quick_workable_time_process(
+    current_answer: dict,
+    placeholder: str,
+    old_encoded_bytes: str,
+    old_boxes_details: list[dict],
+    old_page_height: int,
+    cut_off_height: int,
+    state: ApplicationState
+):
+    page = state["current_page"]["page"]
+
+    # Find the desired active element
+    success, active_element = find_active_element(
+        page=page,
+        target_placeholder="YYYY",
+        target_tag="input"
+    )
+
+    if not success:
+        print("Workable time element not found")
+        return False, state
+
+    try:
+        placeholder = active_element.get_attribute("placeholder")
+        element_id = active_element.get_attribute("id")
+
+        print(f"Workable element ID: {element_id}")
+        print(f"Workable placeholder: {placeholder}")
+
+        if not placeholder:
+            return False, state
+
+        prompt = f"""
+You're an AI Applicant Helper in the quick workable time process.
+Here is the Current Question: {current_answer}
+Here is the placeholder: {placeholder}
+
+You're job is to look at the current Current Question, placeholder, anad the User Profile to answer the current question with the format that the placeholder.
+Only response to the parts that needs to be answered based on the placeholder.
+
+day: int | None
+month: int | None
+year: int | None
+
+Example 1:
+{{
+day: None
+month: 12
+year: 2026
+
+The placeholder showcases MM/YYYY so we are responding with month and year
+}}
+
+Example 2:
+{{
+day: 31
+month: 10
+year: 2028
+
+The placeholder showcases DD/MM/YYYY so we need to response in all 3 sections in day, month, and year. 
+}}
+
+Example 3:
+{{
+day: None
+month: None
+year: 2029
+
+The placeholder showcases YYYY so we need to only respond to the year section
+}}
+
+User Profile: {state["user_profile"]}
+"""
+        response = quick_workable_time_process_llm2.invoke([
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt}
+                ]
+            }
+        ])
+
+        details = response["raw"]
+
+        new_tokens, model_name = details_process(
+            details=details
+        )
+
+        state = ai_token_tracker(
+            new_tokens=new_tokens,
+            model_name=model_name,
+            state=state
+        )
+
+        answer = response["parsed"]
+
+        print(f"quick workable time answer: {answer}")
+
+        day = answer.get("day")
+        month = answer.get("month")
+        year = answer.get("year")
+
+        # Format the answer based on the placeholder
+        formatted_answer = placeholder.upper()
+
+        if "YYYY" in formatted_answer:
+            if year is None:
+                return False, state
+
+            formatted_answer = formatted_answer.replace(
+                "YYYY", f"{year:04d}"
+            )
+
+        if "MM" in formatted_answer:
+            if month is None:
+                return False, state
+
+            formatted_answer = formatted_answer.replace(
+                "MM", f"{month:02d}"
+            )
+
+        if "DD" in formatted_answer:
+            if day is None:
+                return False, state
+
+            formatted_answer = formatted_answer.replace(
+                "DD", f"{day:02d}"
+            )
+
+        print(f"Workable formatted answer: {formatted_answer}")
+
+        # Path 1: Playwright fill
+        try:
+            active_element.fill(
+                formatted_answer,
+                timeout=2000
+            )
+
+            complete = (
+                active_element.input_value() == formatted_answer
+            )
+
+            if complete:
+                print("Workable time complete through fill: True")
+                return True, state
+
+        except Exception as e:
+            print(f"Workable fill error: {e}")
+
+        # Path 2: JavaScript fallback
+        try:
+            complete = active_element.evaluate("""
+                (element, value) => {
+
+                    if (!element.isConnected) {
+                        return false;
+                    }
+
+                    element.value = value;
+
+                    element.dispatchEvent(
+                        new Event("input", { bubbles: true })
+                    );
+
+                    element.dispatchEvent(
+                        new Event("change", { bubbles: true })
+                    );
+
+                    return element.value === value;
+                }
+            """, formatted_answer)
+
+            print(f"Workable time complete: {complete}")
+
+            return complete, state
+
+        except Exception as e:
+            print(f"Workable time input error: {e}")
+            return False, state
+
+    finally:
+        active_element.dispose()
+
+def quick_bamboohr_dropdown_process(
+    current_answer: dict,
+    old_encoded_bytes: str,
+    old_boxes_details: list[dict],
+    old_page_height: int,
+    cut_off_height: int,
+    state: ApplicationState
+):
+    page = state["current_page"]["page"]
+
+    dropdown_details = None
+    dropdown_frame = None
+
+    # 1. Detect dropdown and retrieve all options
+    for frame in page.frames:
+        try:
+            details = frame.evaluate("""
+                () => {
+                    let element = document.activeElement;
+                    let detectionPath = "activeElement";
+
+                    // Path 1: Active element
+                    if (
+                        element?.getAttribute("aria-haspopup") !== "listbox" ||
+                        element?.getAttribute("aria-expanded") !== "true"
+                    ) {
+                        // Path 2: Expanded dropdown button
+                        const buttons = Array.from(
+                            document.querySelectorAll(
+                                'button[aria-haspopup="listbox"][aria-expanded="true"]'
+                            )
+                        ).filter(
+                            button => button.getClientRects().length > 0
+                        );
+
+                        if (buttons.length !== 1) {
+                            return null;
+                        }
+
+                        element = buttons[0];
+                        detectionPath = "expandedButton";
+                    }
+
+                    if (!element) {
+                        return null;
+                    }
+
+                    const menuId =
+                        element.getAttribute("aria-controls") ||
+                        element.getAttribute("data-menu-id");
+
+                    if (!menuId) {
+                        return null;
+                    }
+
+                    const menu = document.getElementById(menuId);
+
+                    if (!menu) {
+                        return null;
+                    }
+
+                    const options = Array.from(
+                        menu.querySelectorAll('[role="option"]')
+                    ).filter(option =>
+                        option.id &&
+                        option.getAttribute("aria-disabled") !== "true"
+                    ).map(option => ({
+                        id: option.id,
+                        text: option.innerText.trim()
+                    }));
+
+                    if (options.length === 0) {
+                        return null;
+                    }
+
+                    return {
+                        detection_path: detectionPath,
+                        question: element.getAttribute("aria-label"),
+                        menu_id: menuId,
+                        options: options
+                    };
+                }
+            """)
+
+            if details is not None:
+                dropdown_details = details
+                dropdown_frame = frame
+                break
+
+        except Exception as e:
+            print(f"BambooHR dropdown detection error: {e}")
+
+    # No dropdown found
+    if dropdown_details is None:
+        print("BambooHR dropdown not found")
+        return False, state
+
+    menu_id = dropdown_details["menu_id"]
+    options = dropdown_details["options"]
+
+    print(f"BambooHR detection path: {dropdown_details['detection_path']}")
+    print(f"BambooHR menu ID: {menu_id}")
+    print(f"BambooHR question: {dropdown_details['question']}")
+    print(f"BambooHR total options: {len(options)}")
+
+    # Extract option text for adaptive select process
+    total_options = [
+        option["text"] for option in options
+    ]
+
+    print(f"BambooHR options: {total_options}")
+
+    # 2. Call adaptive select process
+    desired_option, state = adaptive_select_process(
+        current_answer=current_answer,
+        total_options=total_options,
+        old_encoded_bytes=old_encoded_bytes,
+        old_boxes_details=old_boxes_details,
+        old_page_height=old_page_height,
+        cut_off_height=cut_off_height,
+        state=state
+    )
+
+    # Validate desired option index
+    if (
+        desired_option is None or
+        type(desired_option) is not int or
+        desired_option < 0 or
+        desired_option >= len(options)
+    ):
+        print(f"Invalid BambooHR desired option: {desired_option}")
+        return False, state
+
+    selected_option = options[desired_option]
+
+    option_id = selected_option["id"]
+    option_text = selected_option["text"]
+
+    print(f"BambooHR desired option index: {desired_option}")
+    print(f"BambooHR desired option ID: {option_id}")
+    print(f"BambooHR desired option text: {option_text}")
+
+    # 3. Choose option
+    try:
+        clicked = dropdown_frame.evaluate("""
+            ({menuId, optionId, optionText}) => {
+                const menu = document.getElementById(menuId);
+
+                if (!menu) {
+                    return false;
+                }
+
+                const option = Array.from(
+                    menu.querySelectorAll('[role="option"]')
+                ).find(element =>
+                    element.id === optionId &&
+                    element.innerText.trim() === optionText
+                );
+
+                if (
+                    !option ||
+                    option.getAttribute("aria-disabled") === "true"
+                ) {
+                    return false;
+                }
+
+                option.click();
+
+                return true;
+            }
+        """, {
+            "menuId": menu_id,
+            "optionId": option_id,
+            "optionText": option_text
+        })
+
+        if not clicked:
+            print("BambooHR option could not be clicked")
+            return False, state
+
+        # Verify the selected option
+        dropdown_frame.wait_for_function("""
+            ({menuId, optionText}) => {
+                const button = Array.from(
+                    document.querySelectorAll('button[data-menu-id]')
+                ).find(element =>
+                    element.getAttribute("data-menu-id") === menuId
+                );
+
+                if (!button) {
+                    return false;
+                }
+
+                const selectedValue = button.querySelector(
+                    ".fab-SelectToggle__content"
+                )?.innerText.trim();
+
+                return (
+                    selectedValue === optionText &&
+                    button.getAttribute("aria-expanded") === "false"
+                );
+            }
+        """, arg={
+            "menuId": menu_id,
+            "optionText": option_text
+        }, timeout=3000)
+
+        print(f"BambooHR successfully selected: {option_text}")
+
+        return True, state
+
+    except Exception as e:
+        print(f"BambooHR dropdown selection error: {e}")
+        return False, state
+
+def quick_rippling_dropdown_process(
+    current_answer: dict,
+    old_encoded_bytes: str,
+    old_boxes_details: list[dict],
+    old_page_height: int,
+    cut_off_height: int,
+    state: ApplicationState
+):
+    page = state["current_page"]["page"]
+
+    dropdown_details = None
+    dropdown_frame = None
+
+    for frame in page.frames:
+        try:
+            debug_details = frame.evaluate("""
+                () => {
+                    const active = document.activeElement;
+
+                    return {
+                        active_element: active?.outerHTML,
+
+                        expanded_elements: Array.from(
+                            document.querySelectorAll(
+                                '[aria-expanded="true"]'
+                            )
+                        ).map(element => element.outerHTML),
+
+                        comboboxes: Array.from(
+                            document.querySelectorAll(
+                                '[role="combobox"]'
+                            )
+                        ).map(element => ({
+                            id: element.id,
+                            tag: element.tagName,
+                            expanded: element.getAttribute("aria-expanded"),
+                            controls: element.getAttribute("aria-controls"),
+                            data_input: element.getAttribute("data-input")
+                        })),
+
+                        listboxes: Array.from(
+                            document.querySelectorAll(
+                                '[role="listbox"], [data-testid="menuList"]'
+                            )
+                        ).map(menu => ({
+                            id: menu.id,
+                            tag: menu.tagName,
+                            busy: menu.getAttribute("aria-busy"),
+                            search_state: menu.getAttribute("data-search-state"),
+                            expected_count: menu.getAttribute("data-count"),
+                            multiselect: menu.getAttribute("aria-multiselectable"),
+
+                            options: Array.from(
+                                menu.querySelectorAll('[role="option"]')
+                            ).map(option => ({
+                                id: option.id,
+                                text: option.innerText.trim(),
+                                selectable: option.getAttribute("data-selectable"),
+                                disabled: option.getAttribute("aria-disabled")
+                            }))
+                        }))
+                    };
+                }
+            """)
+
+            print("-------- RIPPLING DEBUG --------")
+
+            for key, value in debug_details.items():
+                print(f"{key}: {value}")
+
+            print("--------------------------------")
+
+        except Exception as e:
+            print(f"Rippling debug error: {e}")
+
+    # 1. Detect dropdown and retrieve options
+    for frame in page.frames:
+        try:
+            details = frame.evaluate("""
+                () => {
+                    let element = document.activeElement;
+                    let detectionPath = "activeElement";
+
+                    // Path 1: Active element
+                    if (
+                        element?.getAttribute("role") !== "combobox" ||
+                        element?.getAttribute("aria-expanded") !== "true"
+                    ) {
+                        // Path 2: Expanded combobox
+                        const elements = Array.from(
+                            document.querySelectorAll(
+                                '[role="combobox"][aria-expanded="true"]'
+                            )
+                        ).filter(
+                            element => element.getClientRects().length > 0
+                        );
+
+                        if (elements.length !== 1) {
+                            return null;
+                        }
+
+                        element = elements[0];
+                        detectionPath = "expandedCombobox";
+                    }
+
+                    const inputId = element.id;
+                    const menuId = element.getAttribute("aria-controls");
+
+                    if (!inputId || !menuId) {
+                        return null;
+                    }
+
+                    const menu = document.getElementById(menuId);
+
+                    if (!menu) {
+                        return null;
+                    }
+
+                    // Make sure the dropdown has finished loading
+                    if (
+                        menu.getAttribute("aria-busy") === "true" ||
+                        (
+                            menu.hasAttribute("data-search-state") &&
+                            menu.getAttribute("data-search-state") !== "settled"
+                        )
+                    ) {
+                        return null;
+                    }
+
+                    // Only handle single-select dropdowns
+                    if (
+                        menu.getAttribute("aria-multiselectable") === "true"
+                    ) {
+                        return null;
+                    }
+
+                    const allOptions = Array.from(
+                        menu.querySelectorAll('[role="option"]')
+                    );
+
+                    // Make sure all options are available
+                    const expectedCount = menu.getAttribute("data-count");
+
+                    if (
+                        expectedCount !== null &&
+                        Number(expectedCount) !== allOptions.length
+                    ) {
+                        return null;
+                    }
+
+                    const options = allOptions.filter(option =>
+                        option.id &&
+                        option.getAttribute("data-selectable") === "true" &&
+                        option.getAttribute("aria-disabled") !== "true"
+                    ).map(option => ({
+                        id: option.id,
+                        index: option.getAttribute("data-idx"),
+                        text: (
+                            option.querySelector(
+                                '[data-testid="menuListLabel"]'
+                            )?.innerText || option.innerText
+                        ).trim()
+                    }));
+
+                    if (options.length === 0) {
+                        return null;
+                    }
+
+                    return {
+                        detection_path: detectionPath,
+                        input_id: inputId,
+                        menu_id: menuId,
+                        options: options
+                    };
+                }
+            """)
+
+            if details is not None:
+                dropdown_details = details
+                dropdown_frame = frame
+                break
+
+        except Exception as e:
+            print(f"Rippling dropdown detection error: {e}")
+
+    # No valid dropdown found
+    if dropdown_details is None:
+        print("Rippling dropdown not found")
+        return False, state
+
+    input_id = dropdown_details["input_id"]
+    menu_id = dropdown_details["menu_id"]
+    options = dropdown_details["options"]
+
+    print(f"Rippling detection path: {dropdown_details['detection_path']}")
+    print(f"Rippling input ID: {input_id}")
+    print(f"Rippling menu ID: {menu_id}")
+    print(f"Rippling total options: {len(options)}")
+
+    total_options = [
+        option["text"] for option in options
+    ]
+
+    print(f"Rippling options: {total_options}")
+
+    # 2. Call adaptive select process
+    desired_option, state = adaptive_select_process(
+        current_answer=current_answer,
+        total_options=total_options,
+        old_encoded_bytes=old_encoded_bytes,
+        old_boxes_details=old_boxes_details,
+        old_page_height=old_page_height,
+        cut_off_height=cut_off_height,
+        state=state
+    )
+
+    # Validate the returned option index
+    if (
+        desired_option is None or
+        type(desired_option) is not int or
+        desired_option < 0 or
+        desired_option >= len(options)
+    ):
+        print(f"Invalid Rippling desired option: {desired_option}")
+        return False, state
+
+    selected_option = options[desired_option]
+
+    option_id = selected_option["id"]
+    option_text = selected_option["text"]
+
+    print(f"Rippling desired option: {desired_option}")
+    print(f"Rippling desired option ID: {option_id}")
+    print(f"Rippling desired option text: {option_text}")
+
+    # 3. Choose option
+    try:
+        clicked = dropdown_frame.evaluate("""
+            ({inputId, menuId, optionId, optionText}) => {
+                const input = document.getElementById(inputId);
+                const menu = document.getElementById(menuId);
+                const option = document.getElementById(optionId);
+
+                if (!input || !menu || !option) {
+                    return false;
+                }
+
+                if (
+                    input.getAttribute("aria-expanded") !== "true" ||
+                    input.getAttribute("aria-controls") !== menuId
+                ) {
+                    return false;
+                }
+
+                if (
+                    !menu.contains(option) ||
+                    option.getAttribute("role") !== "option" ||
+                    option.getAttribute("aria-disabled") === "true" ||
+                    option.getAttribute("data-selectable") !== "true"
+                ) {
+                    return false;
+                }
+
+                const currentText = (
+                    option.querySelector(
+                        '[data-testid="menuListLabel"]'
+                    )?.innerText || option.innerText
+                ).trim();
+
+                if (currentText !== optionText) {
+                    return false;
+                }
+
+                option.click();
+
+                return true;
+            }
+        """, {
+            "inputId": input_id,
+            "menuId": menu_id,
+            "optionId": option_id,
+            "optionText": option_text
+        })
+
+        if not clicked:
+            print("Rippling option could not be clicked")
+            return False, state
+
+        print(f"Rippling option clicked: {option_text}")
+
+        # 4. Verify successful selection
+        dropdown_frame.wait_for_function("""
+            ({inputId, optionText}) => {
+                const input = document.getElementById(inputId);
+
+                if (!input) {
+                    return false;
+                }
+
+                let selectedText = "";
+
+                // Searchable input dropdown
+                if (input.tagName === "INPUT") {
+                    selectedText = input.value.trim();
+                }
+
+                // Standard div dropdown
+                else if (input.tagName === "DIV") {
+                    selectedText = input.innerText.trim();
+                }
+
+                else {
+                    return false;
+                }
+
+                return (
+                    selectedText === optionText &&
+                    input.getAttribute("aria-expanded") === "false"
+                );
+            }
+        """, arg={
+            "inputId": input_id,
+            "optionText": option_text
+        }, timeout=3000)
+
+        print(f"Rippling successfully selected: {option_text}")
+
+        return True, state
+
+    except Exception as e:
+        print(f"Rippling dropdown selection error: {e}")
+        return False, state
 
 def quick_rippling_select_process(current_answer: dict, old_encoded_bytes: str, old_boxes_details: list[dict], old_page_height: int, cut_off_height: int, state: ApplicationState):
     page = state["current_page"]["page"]
@@ -4434,6 +5663,313 @@ def quick_rippling_select_process(current_answer: dict, old_encoded_bytes: str, 
     complete, state = review_quick_process(current_answer=current_answer, desired_text=desired_text, old_encoded_bytes=old_encoded_bytes, old_boxes_details=old_boxes_details, old_page_height=old_page_height, cut_off_height=cut_off_height, state=state)
 
     return complete, state
+
+def quick_recruiting_dropdown_process(
+    current_answer: dict,
+    old_encoded_bytes: str,
+    old_boxes_details: list[dict],
+    old_page_height: int,
+    cut_off_height: int,
+    state: ApplicationState
+):
+    page = state["current_page"]["page"]
+
+    dropdown_details = None
+    dropdown_frame = None
+
+    # 1. Detect dropdown and retrieve options
+    for frame in page.frames:
+        try:
+            details = frame.evaluate("""
+                () => {
+                    let element = document.activeElement;
+                    let detectionPath = "activeElement";
+
+                    // Path 1: Active element
+                    if (
+                        element?.getAttribute("role") !== "combobox" ||
+                        !element.classList.contains("rw-dropdownlist") ||
+                        !element.hasAttribute("aria-owns")
+                    ) {
+                        // Path 2: Expanded combobox
+                        const elements = Array.from(
+                            document.querySelectorAll(
+                                '[role="combobox"]' +
+                                '[aria-owns]' +
+                                '[aria-expanded="true"]' +
+                                '.rw-dropdownlist'
+                            )
+                        ).filter(
+                            element => element.getClientRects().length > 0
+                        );
+
+                        if (elements.length !== 1) {
+                            return null;
+                        }
+
+                        element = elements[0];
+                        detectionPath = "expandedCombobox";
+                    }
+
+                    // Make sure the dropdown is usable
+                    if (
+                        element.getAttribute("aria-disabled") === "true" ||
+                        element.getAttribute("aria-readonly") === "true" ||
+                        element.getAttribute("aria-busy") === "true"
+                    ) {
+                        return null;
+                    }
+
+                    const inputId = element.id;
+                    const menuId = element.getAttribute("aria-owns");
+
+                    if (!inputId || !menuId) {
+                        return null;
+                    }
+
+                    const menu = document.getElementById(menuId);
+
+                    if (
+                        !menu ||
+                        menu.getAttribute("role") !== "listbox" ||
+                        menu.getAttribute("aria-multiselectable") === "true"
+                    ) {
+                        return null;
+                    }
+
+                    // Retrieve all valid options
+                    const options = Array.from(
+                        menu.querySelectorAll('[role="option"]')
+                    ).filter(option =>
+                        option.id &&
+                        option.textContent.trim() !== "--" &&
+                        option.textContent.trim() !== "" &&
+                        option.getAttribute("aria-disabled") !== "true"
+                    ).map((option, index) => ({
+                        index: index,
+                        id: option.id,
+                        text: option.textContent.trim()
+                    }));
+
+                    if (options.length === 0) {
+                        return null;
+                    }
+
+                    return {
+                        detection_path: detectionPath,
+                        input_id: inputId,
+                        menu_id: menuId,
+                        question: element.getAttribute("data-for"),
+                        expanded: element.getAttribute("aria-expanded"),
+                        options: options
+                    };
+                }
+            """)
+
+            if details is not None:
+                dropdown_details = details
+                dropdown_frame = frame
+                break
+
+        except Exception as e:
+            print(f"Recruiting dropdown detection error: {e}")
+
+    # No valid dropdown found
+    if dropdown_details is None:
+        print("Recruiting dropdown not found")
+        return False, state
+
+    input_id = dropdown_details["input_id"]
+    menu_id = dropdown_details["menu_id"]
+    options = dropdown_details["options"]
+
+    print(f"Recruiting detection path: {dropdown_details['detection_path']}")
+    print(f"Recruiting input ID: {input_id}")
+    print(f"Recruiting menu ID: {menu_id}")
+    print(f"Recruiting question: {dropdown_details['question']}")
+    print(f"Recruiting expanded: {dropdown_details['expanded']}")
+    print(f"Recruiting total options: {len(options)}")
+
+    total_options = [
+        option["text"] for option in options
+    ]
+
+    print(f"Recruiting options: {total_options}")
+
+    # 2. Call adaptive select process
+    desired_option, state = adaptive_select_process(
+        current_answer=current_answer,
+        total_options=total_options,
+        old_encoded_bytes=old_encoded_bytes,
+        old_boxes_details=old_boxes_details,
+        old_page_height=old_page_height,
+        cut_off_height=cut_off_height,
+        state=state
+    )
+
+    # Validate the returned option index
+    if (
+        desired_option is None or
+        type(desired_option) is not int or
+        desired_option < 0 or
+        desired_option >= len(options)
+    ):
+        print(f"Invalid Recruiting desired option: {desired_option}")
+        return False, state
+
+    selected_option = options[desired_option]
+
+    option_id = selected_option["id"]
+    option_text = selected_option["text"]
+
+    print(f"Recruiting desired option: {desired_option}")
+    print(f"Recruiting desired option ID: {option_id}")
+    print(f"Recruiting desired option text: {option_text}")
+
+    try:
+
+        # 3. Open dropdown if it is closed
+        opened = dropdown_frame.evaluate("""
+            ({inputId, menuId}) => {
+                const element = document.getElementById(inputId);
+
+                if (!element) {
+                    return false;
+                }
+
+                if (
+                    element.getAttribute("aria-owns") !== menuId ||
+                    element.getAttribute("aria-disabled") === "true" ||
+                    element.getAttribute("aria-readonly") === "true"
+                ) {
+                    return false;
+                }
+
+                if (element.getAttribute("aria-expanded") === "true") {
+                    return true;
+                }
+
+                const picker = element.querySelector(
+                    ".rw-dropdownlist-picker"
+                );
+
+                if (!picker) {
+                    return false;
+                }
+
+                picker.click();
+
+                return true;
+            }
+        """, {
+            "inputId": input_id,
+            "menuId": menu_id
+        })
+
+        if not opened:
+            print("Recruiting dropdown could not be opened")
+            return False, state
+
+        # Wait for dropdown to finish opening
+        dropdown_frame.wait_for_function("""
+            ({inputId, menuId}) => {
+                const element = document.getElementById(inputId);
+                const menu = document.getElementById(menuId);
+
+                if (!element || !menu) {
+                    return false;
+                }
+
+                return (
+                    element.getAttribute("aria-expanded") === "true" &&
+                    menu.getAttribute("aria-hidden") !== "true" &&
+                    element.getAttribute("aria-busy") !== "true"
+                );
+            }
+        """, arg={
+            "inputId": input_id,
+            "menuId": menu_id
+        }, timeout=3000)
+
+        # 4. Choose desired option
+        clicked = dropdown_frame.evaluate("""
+            ({inputId, menuId, optionId, optionText}) => {
+                const element = document.getElementById(inputId);
+                const menu = document.getElementById(menuId);
+                const option = document.getElementById(optionId);
+
+                if (!element || !menu || !option) {
+                    return false;
+                }
+
+                if (
+                    element.getAttribute("aria-expanded") !== "true" ||
+                    element.getAttribute("aria-owns") !== menuId
+                ) {
+                    return false;
+                }
+
+                if (
+                    !menu.contains(option) ||
+                    option.getAttribute("role") !== "option" ||
+                    option.getAttribute("aria-disabled") === "true"
+                ) {
+                    return false;
+                }
+
+                const currentText = option.textContent.trim();
+
+                if (currentText !== optionText) {
+                    return false;
+                }
+
+                option.click();
+
+                return true;
+            }
+        """, {
+            "inputId": input_id,
+            "menuId": menu_id,
+            "optionId": option_id,
+            "optionText": option_text
+        })
+
+        if not clicked:
+            print("Recruiting option could not be clicked")
+            return False, state
+
+        print(f"Recruiting option clicked: {option_text}")
+
+        # 5. Verify successful selection
+        dropdown_frame.wait_for_function("""
+            ({inputId, optionText}) => {
+                const element = document.getElementById(inputId);
+
+                if (!element) {
+                    return false;
+                }
+
+                const selectedText = element.querySelector(
+                    ".rw-input"
+                )?.textContent.trim();
+
+                return (
+                    selectedText === optionText &&
+                    element.getAttribute("aria-expanded") === "false"
+                );
+            }
+        """, arg={
+            "inputId": input_id,
+            "optionText": option_text
+        }, timeout=3000)
+
+        print(f"Recruiting successfully selected: {option_text}")
+
+        return True, state
+
+    except Exception as e:
+        print(f"Recruiting dropdown selection error: {e}")
+        return False, state
 
 def review_workday_search_process(
     current_answer: list,
@@ -6556,103 +8092,543 @@ def quick_workday_select_or_search_process(
 
     return complete, state
 
-def quick_greenhouse_select_process(current_answer: dict, old_encoded_bytes: str, old_boxes_details: list[dict], old_page_height: int, cut_off_height: int, state: ApplicationState):
+def quick_greenhouse_dropdown_process(
+    current_answer: dict,
+    old_encoded_bytes: str,
+    old_boxes_details: list[dict],
+    old_page_height: int,
+    cut_off_height: int,
+    state: ApplicationState
+):
+    print("Going through quick Greenhouse dropdown process")
+
     page = state["current_page"]["page"]
-    active_element = page.locator(":focus")
-    has_type = False
 
-    if active_element.count() == 1:
-        tag_name = active_element.evaluate("(element) => element.tagName.toLowerCase()")
-        role = active_element.get_attribute("role")
-        aria_autocomplete = active_element.get_attribute("aria-autocomplete")
-        has_type = tag_name == "input" and role == "combobox" and aria_autocomplete == "list"
+    dropdown_details = None
+    dropdown_frame = None
 
-    if not has_type:
-        active_element = page.evaluate_handle("document.activeElement").as_element()
+    # 1. Find active Greenhouse dropdown and retrieve options
+    for frame in page.frames:
+        try:
+            details = frame.evaluate("""
+                () => {
+                    const element = document.activeElement;
 
-        if active_element:
-            tag_name = active_element.evaluate("(element) => element.tagName.toLowerCase()")
-            role = active_element.get_attribute("role")
-            aria_autocomplete = active_element.get_attribute("aria-autocomplete")
-            has_type = tag_name == "input" and role == "combobox" and aria_autocomplete == "list"
+                    if (
+                        !element ||
+                        element.getAttribute("role") !== "combobox" ||
+                        !element.classList.contains("select__input") ||
+                        element.getAttribute("aria-expanded") !== "true"
+                    ) {
+                        return null;
+                    }
 
-    if has_type:
-        listbox_id = active_element.get_attribute("aria-controls")
+                    const inputId = element.id;
+                    const menuId = element.getAttribute("aria-controls");
 
-        if not listbox_id:
-            return False, state
+                    if (!inputId || !menuId) {
+                        return null;
+                    }
 
-        listbox = page.locator(f'[role="listbox"][id="{listbox_id}"]:visible')
+                    const menu = document.getElementById(menuId);
 
-        if listbox.count() != 1:
-            return False, state
+                    if (!menu) {
+                        return null;
+                    }
 
-        option_locator = listbox.locator('[role="option"]')
-        options = [option.strip() for option in option_locator.all_text_contents()]
+                    const options = Array.from(
+                        menu.querySelectorAll('[role="option"]')
+                    ).filter(option =>
+                        option.id &&
+                        option.textContent.trim() !== "" &&
+                        option.getAttribute("aria-disabled") !== "true"
+                    ).map((option, index) => ({
+                        index: index,
+                        id: option.id,
+                        text: option.textContent.trim()
+                    }));
 
-        if not options:
-            return False, state
+                    if (options.length === 0) {
+                        return null;
+                    }
 
-    else:
+                    return {
+                        input_id: inputId,
+                        menu_id: menuId,
+                        options: options
+                    };
+                }
+            """)
+
+            if details:
+                dropdown_details = details
+                dropdown_frame = frame
+                break
+
+        except Exception as e:
+            print(f"Greenhouse dropdown detection error: {e}")
+            continue
+
+    if dropdown_details is None or dropdown_frame is None:
+        print("Greenhouse active dropdown not found or closed")
         return False, state
 
-    prompt = f"""
-You're an AI Applicant helper in the quick workdays select prompt.
+    input_id = dropdown_details["input_id"]
+    options = dropdown_details["options"]
 
-You're job is to look at the current question, the options, and the User Profile to determine out desired option.
+    print(f"Greenhouse dropdown details: {dropdown_details}")
 
-Current Question: {current_answer}
+    # 2. Create total_options for adaptive_select_process
+    total_options = [
+        option["text"]
+        for option in options
+    ]
 
-Options: {options}
+    print(f"Greenhouse total options: {total_options}")
 
-Example Output 1: {{option: 2}}
+    # 3. Determine desired option
+    desired_option, state = adaptive_select_process(
+        current_answer=current_answer,
+        total_options=total_options,
+        old_encoded_bytes=old_encoded_bytes,
+        old_boxes_details=old_boxes_details,
+        old_page_height=old_page_height,
+        cut_off_height=cut_off_height,
+        state=state
+    )
 
-Example Output 2: {{option: None}}
+    print(f"Greenhouse desired option: {desired_option}")
 
-USER PROFILE
-User Profile: {state["user_profile"]}
-"""
-
-    response = quick_select_process_llm2.invoke([
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt}
-            ]
-        }
-    ])
-    state["total_ai_calls"] += 1
-    print(f"total ai calls: {state['total_ai_calls']}")
-    details = response["raw"]
-    new_tokens, model_name = details_process(details=details)
-    state = ai_token_tracker(new_tokens=new_tokens, model_name=model_name, state=state)
-
-    answer = response["parsed"]
-    desired_option = answer.get("option")
-
-    if not isinstance(desired_option, int) or isinstance(desired_option, bool) or desired_option < 0 or desired_option >= len(options):
+    # 4. Validate desired option
+    if (
+        desired_option is None or
+        type(desired_option) is not int or
+        desired_option < 0 or
+        desired_option >= len(options)
+    ):
+        print("Invalid Greenhouse desired option")
         return False, state
 
-    desired_text = options[desired_option]
+    selected_option = options[desired_option]
 
-    if not desired_text:
-        return False, state
+    print(f"Greenhouse selected option: {selected_option}")
 
+    # 5. Retrieve fresh dropdown options and click desired option
     try:
-        selected_option = option_locator.nth(desired_option)
+        selection_result = dropdown_frame.evaluate("""
+            ({input_id, selected_text}) => {
 
-        if not selected_option.is_visible() or selected_option.get_attribute("aria-disabled") == "true":
+                const element = document.getElementById(input_id);
+
+                if (
+                    !element ||
+                    element.getAttribute("aria-expanded") !== "true"
+                ) {
+                    return {
+                        success: false,
+                        reason: "Dropdown closed during AI call"
+                    };
+                }
+
+                const menuId = element.getAttribute("aria-controls");
+
+                const menu = menuId
+                    ? document.getElementById(menuId)
+                    : null;
+
+                if (!menu) {
+                    return {
+                        success: false,
+                        reason: "Dropdown listbox no longer exists"
+                    };
+                }
+
+                const options = Array.from(
+                    menu.querySelectorAll('[role="option"]')
+                ).filter(option =>
+                    option.id &&
+                    option.textContent.trim() !== "" &&
+                    option.getAttribute("aria-disabled") !== "true"
+                );
+
+                const matchingOptions = options.filter(option =>
+                    option.textContent.trim() === selected_text
+                );
+
+                if (matchingOptions.length !== 1) {
+                    return {
+                        success: false,
+                        reason: "Desired option missing or ambiguous"
+                    };
+                }
+
+                const option = matchingOptions[0];
+
+                const optionId = option.id;
+                const optionText = option.textContent.trim();
+
+                option.click();
+
+                return {
+                    success: true,
+                    option_id: optionId,
+                    option_text: optionText
+                };
+            }
+        """, {
+            "input_id": input_id,
+            "selected_text": selected_option["text"]
+        })
+
+        if not selection_result or not selection_result["success"]:
+            print(f"Greenhouse selection failed: {selection_result}")
             return False, state
 
-        selected_option.click(timeout=3000)
+        print(
+            f"Greenhouse clicked option ID: "
+            f"{selection_result['option_id']}"
+        )
 
-    except Exception:
+        print(
+            f"Greenhouse clicked option text: "
+            f"{selection_result['option_text']}"
+        )
+
+    except Exception as e:
+        print(f"Greenhouse dropdown selection error: {e}")
         return False, state
 
-    complete, state = review_quick_process(current_answer=current_answer, desired_text=desired_text, old_encoded_bytes=old_encoded_bytes, old_boxes_details=old_boxes_details, old_page_height=old_page_height, cut_off_height=cut_off_height, state=state)
+    # 6. Verify successful selection
+    try:
+        dropdown_frame.wait_for_function("""
+            ({input_id, selected_text}) => {
 
-    return complete, state
+                const element = document.getElementById(input_id);
 
+                if (!element) {
+                    return false;
+                }
+
+                const container = element.closest(".select__control");
+
+                if (!container) {
+                    return false;
+                }
+
+                const selectedValues = Array.from(
+                    container.querySelectorAll(
+                        ".select__single-value, .select__multi-value__label"
+                    )
+                ).map(element =>
+                    element.textContent.trim()
+                );
+
+                return selectedValues.includes(selected_text);
+            }
+        """, arg={
+            "input_id": input_id,
+            "selected_text": selected_option["text"]
+        }, timeout=2000)
+
+        print(
+            f"Greenhouse successfully selected: "
+            f"{selected_option['text']}"
+        )
+
+        return True, state
+
+    except Exception as e:
+        print(f"Greenhouse selection verification failed: {e}")
+        return False, state
+
+def quick_oracle_dropdown_process(
+    current_answer: dict,
+    old_encoded_bytes: str,
+    old_boxes_details: list[dict],
+    old_page_height: int,
+    cut_off_height: int,
+    state: ApplicationState
+):
+    print("Going through quick Oracle dropdown process")
+
+    page = state["current_page"]["page"]
+
+    dropdown_details = None
+    dropdown_frame = None
+
+    # 1. Find active Oracle dropdown and retrieve options
+    for frame in page.frames:
+        try:
+            details = frame.evaluate("""
+                () => {
+                    const element = document.activeElement;
+
+                    if (
+                        !element ||
+                        element.getAttribute("role") !== "combobox" ||
+                        !element.classList.contains("cx-select-input") ||
+                        element.getAttribute("aria-expanded") !== "true"
+                    ) {
+                        return null;
+                    }
+
+                    const inputId = element.id;
+                    const menuId = element.getAttribute("aria-controls");
+
+                    if (!inputId || !menuId) {
+                        return null;
+                    }
+
+                    const menu = document.getElementById(menuId);
+
+                    if (!menu) {
+                        return null;
+                    }
+
+                    const options = Array.from(
+                        menu.querySelectorAll('[role="gridcell"]')
+                    ).filter(option =>
+                        option.id &&
+                        option.textContent.trim() !== "" &&
+                        option.getAttribute("aria-disabled") !== "true"
+                    ).map((option, index) => ({
+                        index: index,
+                        id: option.id,
+                        text: option.textContent.trim()
+                    }));
+
+                    if (options.length === 0) {
+                        return null;
+                    }
+
+                    return {
+                        input_id: inputId,
+                        menu_id: menuId,
+                        options: options
+                    };
+                }
+            """)
+
+            if details:
+                dropdown_details = details
+                dropdown_frame = frame
+                break
+
+        except Exception as e:
+            print(f"Oracle dropdown detection error: {e}")
+            continue
+
+    if dropdown_details is None or dropdown_frame is None:
+        print("Oracle active dropdown not found or closed")
+        return False, state
+
+    input_id = dropdown_details["input_id"]
+    options = dropdown_details["options"]
+
+    print(f"Oracle input ID: {input_id}")
+    print(f"Oracle total available options: {len(options)}")
+
+    # 2. Create total_options for adaptive_select_process
+    total_options = [
+        option["text"]
+        for option in options
+    ]
+
+    print(f"Oracle total options: {total_options}")
+
+    # 3. Determine desired option
+    desired_option, state = adaptive_select_process(
+        current_answer=current_answer,
+        total_options=total_options,
+        old_encoded_bytes=old_encoded_bytes,
+        old_boxes_details=old_boxes_details,
+        old_page_height=old_page_height,
+        cut_off_height=cut_off_height,
+        state=state
+    )
+
+    print(f"Oracle desired option: {desired_option}")
+
+    # 4. Validate desired option
+    if (
+        desired_option is None or
+        type(desired_option) is not int or
+        desired_option < 0 or
+        desired_option >= len(options)
+    ):
+        print("Invalid Oracle desired option")
+        return False, state
+
+    selected_option = options[desired_option]
+
+    print(f"Oracle selected option: {selected_option}")
+
+    # 5. Retrieve fresh dropdown options and click desired option
+    try:
+        selection_result = dropdown_frame.evaluate("""
+            ({input_id, selected_text}) => {
+
+                const element = document.getElementById(input_id);
+
+                if (
+                    !element ||
+                    element.getAttribute("aria-expanded") !== "true"
+                ) {
+                    return {
+                        success: false,
+                        reason: "Dropdown closed during AI call"
+                    };
+                }
+
+                const menuId = element.getAttribute("aria-controls");
+
+                const menu = menuId
+                    ? document.getElementById(menuId)
+                    : null;
+
+                if (!menu) {
+                    return {
+                        success: false,
+                        reason: "Dropdown menu no longer exists"
+                    };
+                }
+
+                const options = Array.from(
+                    menu.querySelectorAll('[role="gridcell"]')
+                ).filter(option =>
+                    option.id &&
+                    option.textContent.trim() !== "" &&
+                    option.getAttribute("aria-disabled") !== "true"
+                );
+
+                const matchingOptions = options.filter(option =>
+                    option.textContent.trim() === selected_text
+                );
+
+                if (matchingOptions.length !== 1) {
+                    return {
+                        success: false,
+                        reason: "Desired option missing or ambiguous"
+                    };
+                }
+
+                const option = matchingOptions[0];
+
+                const optionId = option.id;
+                const optionText = option.textContent.trim();
+
+                // Capture input details before clicking
+                const beforeClick = {
+                    value: element.value,
+                    expanded: element.getAttribute("aria-expanded"),
+                    focused: document.activeElement === element
+                };
+
+                option.click();
+
+                // Retrieve fresh input after clicking
+                const updatedElement = document.getElementById(input_id);
+
+                const afterClick = {
+                    found: !!updatedElement,
+                    value: updatedElement?.value,
+                    expanded: updatedElement?.getAttribute("aria-expanded"),
+                    focused: document.activeElement === updatedElement,
+                    html: updatedElement?.outerHTML
+                };
+
+                return {
+                    success: true,
+                    option_id: optionId,
+                    option_text: optionText,
+                    before_click: beforeClick,
+                    after_click: afterClick
+                };
+            }
+        """, {
+            "input_id": input_id,
+            "selected_text": selected_option["text"]
+        })
+
+        if not selection_result or not selection_result["success"]:
+            print(f"Oracle selection failed: {selection_result}")
+            return False, state
+
+        print(
+            f"Oracle clicked option ID: "
+            f"{selection_result['option_id']}"
+        )
+
+        print(
+            f"Oracle clicked option text: "
+            f"{selection_result['option_text']}"
+        )
+
+        print(
+            f"Oracle before click: "
+            f"{selection_result['before_click']}"
+        )
+
+        print(
+            f"Oracle after click: "
+            f"{selection_result['after_click']}"
+        )
+
+    except Exception as e:
+        print(f"Oracle dropdown selection error: {e}")
+        return False, state
+
+    # 6. Verify successful selection
+    try:
+        dropdown_frame.wait_for_function("""
+            ({input_id, selected_text}) => {
+
+                const element = document.getElementById(input_id);
+
+                if (!element) {
+                    return false;
+                }
+
+                const selectedValue = element.value?.trim();
+
+                // Special verification for phone country codes
+                if (input_id.startsWith("country-codes-dropdown")) {
+
+                    const expectedCode = selected_text.match(
+                        /^[+][0-9]+/
+                    )?.[0];
+
+                    if (!expectedCode) {
+                        return false;
+                    }
+
+                    return (
+                        selectedValue === expectedCode &&
+                        element.getAttribute("aria-expanded") === "false"
+                    );
+                }
+
+                // Standard Oracle dropdown verification
+                return selectedValue === selected_text;
+            }
+        """, arg={
+            "input_id": input_id,
+            "selected_text": selected_option["text"]
+        }, timeout=2000)
+
+        if input_id.startswith("country-codes-dropdown"):
+            print("Oracle country calling code verified")
+
+        print(
+            f"Oracle successfully selected: "
+            f"{selected_option['text']}"
+        )
+
+        return True, state
+
+    except Exception as e:
+        print(f"Oracle selection verification failed: {e}")
+        return False, state
 
 def quick_time_process(
     current_answer: list,
@@ -9336,6 +11312,10 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
 
     # Get active element details
     active_element_details = None
+    screenshot = page.screenshot()
+    buffer = io.BytesIO(screenshot)
+    image = Image.open(buffer)
+    image.show()
 
     for frame in page.frames:
         try:
@@ -9404,6 +11384,7 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
         )
 
         if complete:
+            print("quick select worked")
             return complete, state
 
     # Universal time process
@@ -9421,7 +11402,8 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
         )
 
         if complete:
-            state = exit_process(state=state)
+            state = exit_process(current_answer=current_answer, state=state)
+            print("quick time worked")
             return complete, state
 
     # Workday
@@ -9435,6 +11417,7 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
         )
 
         if complete:
+            print("quick workday worked")
             return complete, state
 
         print("Going through quick Workday dropdown process")
@@ -9445,6 +11428,7 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
         )
 
         if complete:
+            print("quick workday worked")
             return complete, state
 
         print("Going through quick Workday select or search process")
@@ -9462,7 +11446,7 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
     elif "greenhouse" in url:
         print("Going through quick Greenhouse select process")
 
-        complete, state = quick_greenhouse_select_process(
+        complete, state = quick_greenhouse_dropdown_process(
             current_answer=current_answer,
             old_encoded_bytes=old_encoded_bytes,
             old_boxes_details=old_boxes_details,
@@ -9470,12 +11454,15 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
             cut_off_height=cut_off_height,
             state=state
         )
+        if complete:
+            print("greenhouse shortcut complete")
+            return complete, state
 
     # Rippling
     elif "rippling" in url:
-        print("Going through quick Rippling select process")
+        print("Going through quick Rippling dropdown process")
 
-        complete, state = quick_rippling_select_process(
+        complete, state = quick_rippling_dropdown_process(
             current_answer=current_answer,
             old_encoded_bytes=old_encoded_bytes,
             old_boxes_details=old_boxes_details,
@@ -9498,6 +11485,7 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
         )
 
         if complete:
+            print("quick smart recruiters worked")
             return complete, state
 
         print("Going through quick SmartRecruiters select or search process")
@@ -9510,6 +11498,9 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
             cut_off_height=cut_off_height,
             state=state
         )
+        if complete:
+            print("quick smart recruiters worked")
+            return complete, state
 
     # iCIMS
     elif "icims" in url:
@@ -9525,9 +11516,9 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
         )
 
         if complete:
+            print("quick icimis worked")
             return complete, state
 
-        print("Going through quick iCIMS select or search process")
 
         complete, state = quick_icimis_select_or_search_process(
             current_answer=current_answer,
@@ -9537,6 +11528,78 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
             cut_off_height=cut_off_height,
             state=state
         )
+        if complete:
+            print("quick icimis worked")
+            return complete, state
+    elif "workable" in url:
+        print("Going through quick Workable time process")
+
+        complete, state = quick_workable_time_process(
+            current_answer=current_answer,
+            placeholder=None,
+            old_encoded_bytes=old_encoded_bytes,
+            old_boxes_details=old_boxes_details,
+            old_page_height=old_page_height,
+            cut_off_height=cut_off_height,
+            state=state
+        )
+
+        if complete:
+            print("quick workable worked")
+            return complete, state
+    elif "bamboohr" in url:
+        print("Going through quick bamboohr time process")
+
+        complete, state = quick_bamboohr_dropdown_process(
+            current_answer=current_answer,
+            old_encoded_bytes=old_encoded_bytes,
+            old_boxes_details=old_boxes_details,
+            old_page_height=old_page_height,
+            cut_off_height=cut_off_height,
+            state=state
+        )
+        if complete:
+            context = state.get("context")
+            page_count = len(context.pages)
+            full_page_height = page.evaluate("""() => { return Math.max( document.body.scrollHeight, document.documentElement.scrollHeight, document.body.offsetHeight, document.documentElement.offsetHeight, document.body.clientHeight, document.documentElement.clientHeight); }""")
+            full_page_width = page.evaluate("""() => { return Math.max( document.body.scrollWidth, document.documentElement.scrollWidth, document.body.offsetWidth, document.documentElement.offsetWidth, document.body.clientWidth, document.documentElement.clientWidth ); }""")
+            state = execute_action(current_answer=["white_pixel", -1], current_box=-1, full_page_height=full_page_height, full_page_width=full_page_width, page_count=page_count, state=state)
+            print("quick bamboo worked")
+            return complete, state
+
+    elif "recruiting" in url:
+        print("going through quick recruiting dropdown process")
+        complete, state = quick_recruiting_dropdown_process(
+            current_answer=current_answer,
+            old_encoded_bytes=old_encoded_bytes,
+            old_boxes_details=old_boxes_details,
+            old_page_height=old_page_height,
+            cut_off_height=cut_off_height,
+            state=state
+        )
+        if complete:
+            print("recruiting shortcut complete")
+            context = state.get("context")
+            page_count = len(context.pages)
+            full_page_height = page.evaluate("""() => { return Math.max( document.body.scrollHeight, document.documentElement.scrollHeight, document.body.offsetHeight, document.documentElement.offsetHeight, document.body.clientHeight, document.documentElement.clientHeight); }""")
+            full_page_width = page.evaluate("""() => { return Math.max( document.body.scrollWidth, document.documentElement.scrollWidth, document.body.offsetWidth, document.documentElement.offsetWidth, document.body.clientWidth, document.documentElement.clientWidth ); }""")
+            state = execute_action(current_answer=["white_pixel", -1], current_box=-1, full_page_height=full_page_height, full_page_width=full_page_width, page_count=page_count, state=state)
+            print("quick recruiting worked")
+            return complete, state
+
+    elif "oracle" in url:
+        print("going through quick oracle dropdown process")
+        complete, state = quick_oracle_dropdown_process(
+            current_answer=current_answer,
+            old_encoded_bytes=old_encoded_bytes,
+            old_boxes_details=old_boxes_details,
+            old_page_height=old_page_height,
+            cut_off_height=cut_off_height,
+            state=state
+        )
+        if complete:
+            print("recruiting shortcut complete")
+            return complete, state
 
     print(f"Shortcut Process Complete: {complete}")
 
@@ -9760,6 +11823,11 @@ User Profile: {state["user_profile"]}
                 
             state = search_process(current_answer=current_answer, list_text=list_text, old_encoded_bytes=old_encoded_bytes, old_boxes_details=old_boxes_details, old_page_height=old_page_height, cut_off_height=cut_off_height, old_x=page_x, old_y=page_y, old_cropped_boxes_details=boxes_details, state=state)
         if action_type == "time":
+            url = page.url.lower()
+            if "rippling" in url or "recruiting" in url:
+                page.keyboard.press("ArrowLeft")
+                page.keyboard.press("ArrowLeft")
+    
             if (image1 == False or image1 is None) and (image2 == False or image2 is None):
                 state = text_time_process(current_answer=current_answer, desired_date=desired_date, old_encoded_bytes=old_encoded_bytes, old_boxes_details=old_boxes_details, old_page_height=old_page_height, cut_off_height=cut_off_height, state=state)
             else:
@@ -9794,6 +11862,10 @@ User Profile: {state["user_profile"]}
         state = search_process(current_answer=current_answer, list_text=list_text, old_encoded_bytes=old_encoded_bytes, old_boxes_details=old_boxes_details, old_page_height=old_page_height, cut_off_height=cut_off_height, old_x=page_x, old_y=page_y, old_cropped_boxes_details=boxes_details, state=state)
     elif action == "time":
         print("Going to time process")
+        url = page.url.lower()
+        if "rippling" in url:
+            page.keyboard.press("ArrowLeft")
+            page.keyboard.press("ArrowLeft")
 
         if left_arrow is not None and left_arrow > 0:
             for i in range(left_arrow):
@@ -13205,128 +15277,6 @@ def markdown_action(current_answer: list, boxes_details: list[dict], full_page_w
     state = execute_action(current_answer=current_answer, current_box=current_box, full_page_width=full_page_width, full_page_height=full_page_height, page_count=page_count, state=state)
     return state
 
-def search_process( current_answer: str, list_text: list[str], state: ApplicationState, process=None):
-    page = state["current_page"]["page"]
-    context = state.get("context")
-    page_count = len(context.pages)
-    complete = False
-    current_text = list_text[0]
-    print(f"answers: {list_text}")
-    for attempt in range(4):
-        pyautogui.hotkey("enter")
-        time.sleep(4)
-        pyautogui.hotkey("down")
-        encoded_bytes, boxes_details, full_page_width, full_page_height = omniparser_process(state=state)
-        encoded_bytes = boxes_only_process(encoded_bytes=encoded_bytes, boxes_details=boxes_details)
-        pyautogui_image = pyautogui.screenshot(region=(10, 40, full_page_width, 780))
-        buffer = io.BytesIO()
-        pyautogui_image.save(buffer, format="PNG")
-        pyautogui_bytes = buffer.getvalue()
-        pyautogui_encoded_bytes = base64.b64encode(pyautogui_bytes).decode("utf-8")
-        data = {"image_input": pyautogui_encoded_bytes, "box_threshold": 0.05, "iou_threshold": 0.10, "use_paddleocr": True, "imgsz": 640}
-        response = requests.post("http://127.0.0.1:8000/image_process", json=data)
-        state["total_omniparser_calls"] += 1
-        print(f"total omniparser calls: {state['total_omniparser_calls']}")
-        response = response.json()
-        pyautogui_encoded_bytes = response["encoded_bytes"]
-        pyautogui_boxes_details = response["boxes_details"]
-        pyautogui_encoded_bytes = boxes_only_process(encoded_bytes=pyautogui_encoded_bytes, boxes_details=pyautogui_boxes_details)
-        body_text = page.locator("body").inner_text()
-        prompt = f"""
-Your an AI applicant helper whose job is to help us out in the search process.
-We have just entered some text and your job is to tell us one of a few things. 
-Only look at the current question and ignore the rest, our job is to only answer the current question.
-current_question: {current_answer}
-Body Text: {body_text}
-
-Go through the Search Question Process to answer the question.
-
-Search Question Process
-1. Your First step is to find the current question in the images
-2. Determine if there are options available for the question in one of the images
-    - If no options are available for the question, then return {{"action": None, current_option: None, option_choice: None}}
-3. If the options are available go through this process
-    - First find the highlighted option to determine our current option
-    - Use the User Profile to answer the question, find the option that best fits the answer
-    - If no option fits the answer you determined, then return {{"action": None, current_option: None, option_choice: None}}
-    - If there is an option that fits your answer then return {{"action": arrow, current_option: whatever the highlighted option is, option_choice: whatever the option number you choose}}
-
-arrow - this means we need to move the arrow keys up or down to be able to click a suggestion for the skill or search item
-
-Within this process you will be tasked to review if we need to arrow down/up to enter an icon.
-
-If there are no options available just mark Items as None
-items: None
-
-Output Style
-action: str | None
-current_option: int | None
-option_choice: int | None
-
-
-Example 1
-{{
-action: "arrow"
-current_option: 4
-option_choice: 6
-all_options: [Alabama, Arkansas, california, mississippi, south carolina, north carlolina]
-}}
-
-Example 2
-{{
-action: "arrow"
-current_option: 0
-option_choice: 6
-all_options: [Alabama, Arkansas, california, mississippi, south carolina, north carlolina]
-}}
-
-Example 3
-{{
-action: None
-current_option: None
-option_choice: None
-}}
-
-USER PROFILE
-User Profile: {state["user_profile"]}
-"""
-        if not complete:
-            response = search_process_llm2.invoke([
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{pyautogui_encoded_bytes}"}},
-                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded_bytes}"}}
-                    ]
-                }
-            ])
-            state["total_ai_calls"] += 1
-            print(f"total ai calls: {state['total_ai_calls']}")
-            details = response["raw"]
-            new_tokens, model_name = details_process(details=details)
-            state = ai_token_tracker(new_tokens=new_tokens, model_name=model_name, state=state)
-            answers = response["parsed"]
-            print(f"search answers: {answers}")
-            action = answers.get("action")
-            option_inputted = False
-            if action:
-                option_inputted = True
-                current_option = answers.get("current_option")
-                option_choice = answers.get("option_choice")
-                current_answer = [action, current_option, option_choice]
-                state = search_action(current_answer=current_answer, state=state)
-            print(f"option inputted: {option_inputted}")
-            state, complete, next_text, action = review_search_process(all_text=all_text, current_text=current_text, current_question=current_question, ai_answers=ai_answers, option_inputted=option_inputted, state=state)
-            current_text = next_text
-        if complete:
-            if process or action == "white_pixel":
-                return state
-            state, fully_complete = complete_search_process(current_question=current_question, ai_answers=ai_answers, state=state)
-            if fully_complete:
-                return state
-    return state
-
 def check_arrow_option(old_encoded_bytes: str, old_boxes_details: list[dict], old_page_height: int, cut_off_height: int, desired_text: str, state: ApplicationState):
     page = state["current_page"]["page"]
 
@@ -13930,9 +15880,8 @@ def search_process(current_answer: list[str], list_text: list[str], old_encoded_
 
     before_text = page.locator("body").inner_text() or ""
 
-    page.keyboard.press("Enter")
 
-    options_shown, caused_error, backup_searches, state = check_used_enter(
+    image1_options, image2_options, caused_error, backup_searches, state = check_used_enter(
         current_answer=current_answer,
         list_text=list_text,
         before_text=before_text,
@@ -13943,18 +15892,19 @@ def search_process(current_answer: list[str], list_text: list[str], old_encoded_
         state=state
     )
 
-    if caused_error:
-        used_enter = False
-    elif options_shown or not caused_error:
+    if not image1_options and image2_options:
         used_enter = True
+    else:
+        used_enter = False
 
-    print(f"Options shown: {options_shown}")
+    print(f"image1 options: {image1_options}")
+    print(f"image2 options: {image2_options}")
     print(f"Caused error: {caused_error}")
     print(f"Used enter: {used_enter}")
 
     backup_searches = list(backup_searches or [])
 
-    if not options_shown:
+    if not image1_options and not image2_options:
 
         if caused_error:
 
@@ -14046,6 +15996,7 @@ def search_process(current_answer: list[str], list_text: list[str], old_encoded_
 
         decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
         image1 = Image.open(io.BytesIO(decoded_bytes))
+        image1.show()
 
         full_page_width2, full_page_height2 = image1.size
 
@@ -14974,7 +16925,7 @@ def click_and_view_process(current_questions: list, state: ApplicationState):
         decoded_bytes = base64.b64decode(encoded_bytes2.encode("utf-8"))
         buffer = io.BytesIO(decoded_bytes)
         image = Image.open(buffer)
-        # image.show()
+        image.show()
 
         # Convert the OmniParser results into the smaller format
         # that will be sent to the AI.
@@ -15471,7 +17422,7 @@ def load_user(state: ApplicationState):
             "last_name": user.last_name,
             "middle_name": user.middle_name,
             "preferred_name": user.preferred_name,
-            "email": user.application_email,
+            "email": user.email,
             "password": "Bprivers1!",
             "phone_number": user.phone_number,
             "over_18": user.over_18,
@@ -15557,7 +17508,7 @@ def load_user(state: ApplicationState):
 
             # ── Job Application Information ──────────
             "job_source": "If asked how the job was found, prefer Other, Job Board, Website, or the closest equivalent that accurately describes the source.",
-            "has_account": has_account
+            "has_account": True
         }
 
     print("User profile successfully loaded.")
@@ -15599,7 +17550,7 @@ graph.add_node("load_test_user", load_test_user)
 graph.add_node("load_user", load_user)
 
 graph.add_edge(START, "load_user")
-graph.add_edge("load_test_user", "decide_page")
+graph.add_edge("load_user", "decide_page")
 graph.add_conditional_edges("decide_page", decide_routing, {"cookies": "cookies_process", "apply": "apply_process", "signup": "signup_process", "forms": "signup_process", "wait": "wait_process", "complete": END, "exit": END})
 graph.add_edge("cookies_process", "decide_page")
 graph.add_edge("apply_process", "decide_page")
@@ -15691,8 +17642,7 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
             "output_tokens": 0,
             "total_cost": 0
         }
-        user_id = "76f6e1cd-85de-46f7-b4c7-074284b3a1cc"
-        time.sleep(5)
+        time.sleep(25)
         pyautogui.moveTo(0, 0)
         final_state = mapping.invoke({"user_id": user_id, "url": url, "company_name": company_name, "company_position": company_position, "current_page": current_page, "token_usage": token_usage, "browser": browser, "context": context, "wait_tracker": 0, "total_ai_calls": 0, "total_omniparser_calls": 0, "click_and_view_questions": [], "user_emails": ""})
         print(f"final_state: {final_state}")
@@ -15702,9 +17652,9 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
         browser.close()
 
 user_id = "b9da5d57-e4a2-4fb7-be10-450d9bf74f9b"
-url = "https://assurant.wd1.myworkdayjobs.com/en-US/Assurant_Careers/job/Summer-2027-Intern--Software-Engineering-Intern_R-115727-1"
-company_name = "Assurant"
-company_position = "Summer 2027 Intern - Software Engineering Intern"
+url = "https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/jobsearch/job/352861/?utm_source=chatgpt.com"
+company_name = "Oracle"
+company_position = "Intern Software Engineer"
 
 the_start_time = time.perf_counter()
 

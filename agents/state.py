@@ -279,10 +279,12 @@ class QuickSearchOptions(TypedDict):
     search_options: list[str]
 
 class CheckUsedEnter(TypedDict):
-    options_shown: bool
+    image1_options: bool
+    image2_options: bool
     caused_error: bool
     backup_searches: list[str]
     icon: int
+    reason: str
 
 class ReviewMarkdownProcess(TypedDict):
     action: str | None
@@ -366,6 +368,11 @@ class CaptchaVerificationProcess(TypedDict):
 class CloudflareVerificationProcess(TypedDict):
     cloudflare_action: str | None
     reason: str
+
+class QuickWorkableTimeProcess(TypedDict):
+    day: int | None
+    month: int | None
+    year: int | None
 
 class UserProfile(TypedDict):
 
