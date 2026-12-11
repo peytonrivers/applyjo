@@ -1,5 +1,5 @@
 
-const API_URL = "https://api.apply-r.com";
+const API_URL = "https://api.applyjo.com";
 
 async function apiFetch(url, options = {}) {
   const res = await fetch(url, {
@@ -1021,7 +1021,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       console.error("Request failed:", error);
 
-      alert("Unable to connect to ApplyR. Please try again.");
+      alert("Unable to connect to ApplyJo. Please try again.");
 
     } finally {
 

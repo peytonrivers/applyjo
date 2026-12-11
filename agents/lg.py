@@ -576,27 +576,529 @@ def page_loaded(state: ApplicationState):
             return True
     return False
 
+import base64
+import io
+import time
+import uuid
+
+import numpy as np
+import pyautogui
+
+from PIL import Image
+from playwright.sync_api import Error as PlaywrightError
+
+
+def reliable_screenshot(page):
+
+    last_error = None
+
+    # ==========================================================
+    # PATH 1: NORMAL PLAYWRIGHT SCREENSHOT
+    # ==========================================================
+
+    for attempt in range(3):
+        try:
+            return page.screenshot()
+
+        except PlaywrightError as e:
+            last_error = e
+
+            print(f"Screenshot attempt {attempt + 1}/3 failed")
+            print(f"Screenshot error: {e}")
+
+            if page.is_closed():
+                raise
+
+            if attempt < 2:
+                time.sleep(1)
+
+    # ==========================================================
+    # BACKUP PREPARATION
+    # Only runs after 3 consecutive screenshot failures
+    # ==========================================================
+
+    print("Normal screenshot process failed 3 consecutive times")
+
+    def get_geometry():
+        return page.evaluate("""() => ({
+            x: window.scrollX,
+            y: window.scrollY,
+            width: window.innerWidth,
+            height: window.innerHeight,
+            dpr: window.devicePixelRatio,
+            screenX: window.screenX,
+            screenY: window.screenY,
+            outerWidth: window.outerWidth,
+            outerHeight: window.outerHeight,
+            zoom: window.visualViewport?.scale ?? 1,
+            url: window.location.href
+        })""")
+
+    geometry = get_geometry()
+
+    expected_width = round(
+        geometry["width"] * geometry["dpr"]
+    )
+
+    expected_height = round(
+        geometry["height"] * geometry["dpr"]
+    )
+
+    expected_size = (expected_width, expected_height)
+
+    def validate_screenshot(screenshot):
+
+        image = Image.open(io.BytesIO(screenshot))
+        image.load()
+
+        if image.size != expected_size:
+            raise ValueError(
+                f"Incorrect screenshot dimensions: "
+                f"{image.size}, expected {expected_size}"
+            )
+
+        if get_geometry() != geometry:
+            raise ValueError(
+                "Browser geometry changed during screenshot capture"
+            )
+
+        return screenshot
+
+    def image_to_bytes(image):
+        buffer = io.BytesIO()
+        image.convert("RGB").save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    # ==========================================================
+    # PATH 2: CHROME DEVTOOLS PROTOCOL
+    # ==========================================================
+
+    print("Going through CDP screenshot fallback")
+
+    client = None
+
+    try:
+        client = page.context.new_cdp_session(page)
+
+        result = client.send(
+            "Page.captureScreenshot",
+            {
+                "format": "png",
+                "fromSurface": True,
+                "captureBeyondViewport": False
+            }
+        )
+
+        screenshot = base64.b64decode(result["data"])
+
+        screenshot = validate_screenshot(screenshot)
+
+        print("CDP screenshot successful")
+
+        return screenshot
+
+    except Exception as e:
+        last_error = e
+        print(f"CDP screenshot failed: {e}")
+
+    finally:
+        if client is not None:
+            try:
+                client.detach()
+            except PlaywrightError:
+                pass
+
+    # ==========================================================
+    # PATH 3: FULL-PAGE SCREENSHOT CROPPED TO VIEWPORT
+    # ==========================================================
+
+    print("Going through full-page screenshot fallback")
+
+    try:
+
+        if geometry["zoom"] != 1:
+            raise ValueError("Unexpected viewport zoom")
+
+        # Fixed and sticky elements may appear in different
+        # positions when capturing full-page screenshots.
+
+        has_fixed_elements = page.evaluate("""() =>
+            Array.from(document.querySelectorAll("*")).some(el => {
+                const position = getComputedStyle(el).position;
+
+                return (
+                    (position === "fixed" || position === "sticky")
+                    && el.getClientRects().length > 0
+                );
+            })
+        """)
+
+        if has_fixed_elements:
+            raise ValueError(
+                "Fixed or sticky elements could affect coordinates"
+            )
+
+        screenshot = page.screenshot(full_page=True)
+
+        image = Image.open(io.BytesIO(screenshot))
+
+        dpr = geometry["dpr"]
+
+        left = round(geometry["x"] * dpr)
+        top = round(geometry["y"] * dpr)
+
+        right = left + expected_width
+        bottom = top + expected_height
+
+        if (
+            left < 0
+            or top < 0
+            or right > image.width
+            or bottom > image.height
+        ):
+            raise ValueError("Invalid viewport crop dimensions")
+
+        image = image.crop((left, top, right, bottom))
+
+        screenshot = image_to_bytes(image)
+
+        screenshot = validate_screenshot(screenshot)
+
+        print("Full-page screenshot fallback successful")
+
+        return screenshot
+
+    except Exception as e:
+        last_error = e
+        print(f"Full-page screenshot fallback failed: {e}")
+
+    # ==========================================================
+    # PATH 4: PYAUTOGUI SCREENSHOT
+    # ==========================================================
+
+    print("Going through PyAutoGUI screenshot fallback")
+
+    marker_id = f"applyr-screenshot-{uuid.uuid4().hex}"
+
+    try:
+
+        if geometry["zoom"] != 1:
+            raise ValueError("Unexpected viewport zoom")
+
+        page.bring_to_front()
+
+        # Temporarily create four colored markers inside the
+        # viewport so we can locate its exact screen boundaries.
+
+        markers = page.evaluate("""(markerId) => {
+
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+
+            const colors = [
+                [241, 19, 173],
+                [17, 237, 139],
+                [29, 83, 243],
+                [247, 181, 23]
+            ];
+
+            const positions = [
+                [24, 24],
+                [width - 40, 24],
+                [24, height - 40],
+                [width - 40, height - 40]
+            ];
+
+            const container = document.createElement("div");
+
+            container.id = markerId;
+
+            container.style.cssText = `
+                all: initial;
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 0;
+                height: 0;
+                z-index: 2147483647;
+                pointer-events: none;
+            `;
+
+            document.documentElement.appendChild(container);
+
+            return positions.map(([x, y], index) => {
+
+                const marker = document.createElement("div");
+
+                marker.style.cssText = `
+                    all: initial;
+                    position: absolute;
+                    left: ${x}px;
+                    top: ${y}px;
+                    width: 16px;
+                    height: 16px;
+                    background-color: rgb(${colors[index].join(",")});
+                    pointer-events: none;
+                `;
+
+                container.appendChild(marker);
+
+                const rect = marker.getBoundingClientRect();
+
+                return {
+                    color: colors[index],
+                    x: rect.left + rect.width / 2,
+                    y: rect.top + rect.height / 2
+                };
+            });
+
+        }""", marker_id)
+
+        try:
+
+            page.wait_for_timeout(250)
+
+            calibration_image = pyautogui.screenshot().convert("RGB")
+
+            pixels = np.asarray(
+                calibration_image,
+                dtype=np.int16
+            )
+
+            screen_points = []
+            browser_points = []
+
+            for marker in markers:
+
+                color = np.array(
+                    marker["color"],
+                    dtype=np.int16
+                )
+
+                mask = np.all(
+                    np.abs(pixels - color) <= 12,
+                    axis=2
+                )
+
+                ys, xs = np.where(mask)
+
+                if len(xs) == 0:
+                    raise ValueError(
+                        "Unable to locate browser calibration marker"
+                    )
+
+                marker_width = xs.max() - xs.min() + 1
+                marker_height = ys.max() - ys.min() + 1
+
+                coverage = len(xs) / (
+                    marker_width * marker_height
+                )
+
+                if coverage < 0.80:
+                    raise ValueError(
+                        "Ambiguous browser calibration marker"
+                    )
+
+                screen_points.append([
+                    (xs.min() + xs.max() + 1) / 2,
+                    (ys.min() + ys.max() + 1) / 2
+                ])
+
+                browser_points.append([
+                    marker["x"],
+                    marker["y"]
+                ])
+
+            screen_points = np.array(screen_points)
+            browser_points = np.array(browser_points)
+
+            # Determine the relationship between browser CSS
+            # coordinates and physical screen pixels.
+
+            scale_x, offset_x = np.linalg.lstsq(
+                np.column_stack([
+                    browser_points[:, 0],
+                    np.ones(4)
+                ]),
+                screen_points[:, 0],
+                rcond=None
+            )[0]
+
+            scale_y, offset_y = np.linalg.lstsq(
+                np.column_stack([
+                    browser_points[:, 1],
+                    np.ones(4)
+                ]),
+                screen_points[:, 1],
+                rcond=None
+            )[0]
+
+            if scale_x <= 0 or scale_y <= 0:
+                raise ValueError("Invalid screen scaling")
+
+            if abs(scale_x - scale_y) > 0.03 * max(
+                scale_x, scale_y
+            ):
+                raise ValueError("Inconsistent screen scaling")
+
+            predicted_points = (
+                browser_points * [scale_x, scale_y]
+                + [offset_x, offset_y]
+            )
+
+            if np.max(
+                np.abs(predicted_points - screen_points)
+            ) > 2:
+                raise ValueError(
+                    "Browser coordinate calibration failed"
+                )
+
+            left = round(offset_x)
+            top = round(offset_y)
+
+            right = round(
+                offset_x + geometry["width"] * scale_x
+            )
+
+            bottom = round(
+                offset_y + geometry["height"] * scale_y
+            )
+
+        finally:
+
+            # Always remove the temporary calibration markers.
+
+            page.evaluate("""(markerId) => {
+                document.getElementById(markerId)?.remove();
+            }""", marker_id)
+
+        page.wait_for_timeout(250)
+
+        if not page.evaluate("() => document.hasFocus()"):
+            raise ValueError("Browser is not focused")
+
+        # Capture the actual page without the markers.
+
+        image = pyautogui.screenshot().convert("RGB")
+
+        if image.size != calibration_image.size:
+            raise ValueError("Screen dimensions changed")
+
+        if (
+            left < 0
+            or top < 0
+            or right > image.width
+            or bottom > image.height
+        ):
+            raise ValueError("Browser viewport is outside the screen")
+
+        image = image.crop((left, top, right, bottom))
+
+        # Normalize to the dimensions Playwright would return.
+
+        if image.size != expected_size:
+            image = image.resize(
+                expected_size,
+                Image.Resampling.LANCZOS
+            )
+
+        screenshot = image_to_bytes(image)
+
+        screenshot = validate_screenshot(screenshot)
+
+        print("PyAutoGUI screenshot successful")
+
+        return screenshot
+
+    except Exception as e:
+        last_error = e
+        print(f"PyAutoGUI screenshot failed: {e}")
+
+    finally:
+
+        # Additional cleanup in case calibration failed early.
+
+        try:
+            page.evaluate("""(markerId) => {
+                document.getElementById(markerId)?.remove();
+            }""", marker_id)
+
+        except PlaywrightError:
+            pass
+
+    # ==========================================================
+    # ALL SCREENSHOT METHODS FAILED
+    # ==========================================================
+
+    print("CRITICAL: All screenshot methods failed")
+
+    raise RuntimeError(
+        "Unable to capture a reliable browser screenshot"
+    ) from last_error
+
 def screenshot_process(state: ApplicationState, viewport=False):
+
     page = state["current_page"]["page"]
+
     print(page)
+
     page.wait_for_load_state("load")
+
     page_loaded(state=state)
+
     print(f"viewport: {viewport}")
     print("----------------------------------------------")
+
     if viewport:
+
         print("going through viewport------------------------------------------------------------------------------------------")
-        full_page_width, full_page_height = page_width_and_height_process(state=state)
+
+        full_page_width, full_page_height = page_width_and_height_process(
+            state=state
+        )
+
     else:
-        full_page_width = page.evaluate("""() => { return Math.max( document.body.scrollWidth, document.documentElement.scrollWidth, document.body.offsetWidth, document.documentElement.offsetWidth, document.body.clientWidth, document.documentElement.clientWidth ); }""")
-        full_page_height = page.evaluate("""() => { return Math.max( document.body.scrollHeight, document.documentElement.scrollHeight, document.body.offsetHeight, document.documentElement.offsetHeight, document.body.clientHeight, document.documentElement.clientHeight ); }""")
+
+        full_page_width = page.evaluate("""() => {
+            return Math.max(
+                document.body.scrollWidth,
+                document.documentElement.scrollWidth,
+                document.body.offsetWidth,
+                document.documentElement.offsetWidth,
+                document.body.clientWidth,
+                document.documentElement.clientWidth
+            );
+        }""")
+
+        full_page_height = page.evaluate("""() => {
+            return Math.max(
+                document.body.scrollHeight,
+                document.documentElement.scrollHeight,
+                document.body.offsetHeight,
+                document.documentElement.offsetHeight,
+                document.body.clientHeight,
+                document.documentElement.clientHeight
+            );
+        }""")
+
     print(f"full page width: {full_page_width}")
     print(f"full page height: {full_page_height}")
-    screenshot = page.screenshot()
+
+    screenshot = reliable_screenshot(page)
+
     encoded_bytes = base64.b64encode(screenshot).decode("utf-8")
-    decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
-    image = Image.open(io.BytesIO(decoded_bytes)).convert("RGB")
+
+    decoded_bytes = base64.b64decode(
+        encoded_bytes.encode("utf-8")
+    )
+
+    image = Image.open(
+        io.BytesIO(decoded_bytes)
+    ).convert("RGB")
+
     print(f"Total AI calls: {state['total_ai_calls']}")
     print(f"Total OmniParser calls: {state['total_omniparser_calls']}")
+
     return encoded_bytes, full_page_width, full_page_height
 """
 def omniparser_process(state: ApplicationState, encoded_bytes=None, full_page_width=None, full_page_height=None):
@@ -1484,6 +1986,7 @@ click_and_view: Click only when it reveals additional fields/questions that must
 save: we use this to click and save an entry
 submit: Finalize or advance the completed page/section or submit application (you should always have except in rare situations like there is not submit/advance/continue icon on the page). Requires icon. (use this for applyr, use submit action for apply).
 cookies: Should be used to accept cookies. Requires icon.
+exit: If the application asks for the users social security immediately answer with exit so we can leave the application.
 
 IMPORTANT
 - Use click for visible choices such as radio buttons and checkboxes.
@@ -1577,6 +2080,8 @@ upload_cover_letter: Cover-letter upload field. Requires icon.
 extra_steps: we use this for time questions, dropdown questions, or when we need to search to answer the question. Requires icon + Current Question with guidance between (search, dropdown, time).
 click_and_view: Click only when it reveals additional fields/questions that must be completed. Requires icon + question.
 submit: Finalize or advance the completed page/section or submit application (you should always have except in rare situations like there is not submit/advance/continue icon on the page). Requires icon.
+cookies: Should be used to accept cookies. Requires icon.
+exit: If the application asks for the users social security immediately answer with exit so we can leave the application.
 
 IMPORTANT
 - Use click for visible choices such as radio buttons and checkboxes.
@@ -1694,7 +2199,7 @@ User Profile: {state["user_profile"]}
 def review_answer_question_process(state: ApplicationState, all_text: list[str], all_reasons: list[str], previous_encoded_bytes: str):
     time.sleep(4.5)
     page = state["current_page"]["page"]
-    encoded_bytes, full_page_width, full_page_height = screenshot_process(state=state)
+    encoded_bytes, full_page_width, full_page_height = screenshot_process(state=state, viewport=True)
     do_not_use, boxes_details, full_page_width, full_page_height = omniparser_process(encoded_bytes=encoded_bytes, state=state)
     encoded_bytes = boxes_only_process(encoded_bytes=encoded_bytes, boxes_details=boxes_details)
     decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
@@ -1821,33 +2326,100 @@ Ex 4:
 
 def action_process(ai_answers: list[list], boxes_details: list[dict], state: ApplicationState, full_page_width: int, full_page_height: int, process=None, page_count=None):
     page = state["current_page"]["page"]
-    if "recruiting" in page.url.lower():
-        ai_answers.sort(key=lambda x: {"cookies": 0, "upload_resume": 1, "upload_cover_letter": 2, "extra_steps": 2, "fill": 3, "delete_and_fill": 4, "delete": 5, "delete_and_click": 6, "click": 7, "verification": 8, "save": 11, "click_and_view": 12, "add_more": 13, "submit": 14}.get(x[0].lower(), 999))
+
+    # Remove answers without a valid action
+    ai_answers = [
+        answer for answer in ai_answers
+        if answer
+        and isinstance(answer[0], str)
+        and answer[0].strip()
+    ]
+
+    # Exit immediately before performing any actions
+    for answer in ai_answers:
+        if answer[0].strip().lower() == "exit":
+            print("EXIT: Application requires sensitive information")
+            return state
+
+    if "paylocity" in page.url.lower():
+        ai_answers.sort(key=lambda x: {
+            "cookies": 0,
+            "upload_resume": 1,
+            "upload_cover_letter": 2,
+            "extra_steps": 2,
+            "fill": 3,
+            "delete_and_fill": 4,
+            "delete": 5,
+            "delete_and_click": 6,
+            "click": 7,
+            "verification": 8,
+            "save": 11,
+            "click_and_view": 12,
+            "add_more": 13,
+            "submit": 14
+        }.get(x[0].lower(), 999))
     else:
-        ai_answers.sort(key=lambda x: {"cookies": 0, "skip": 1, "extra_steps": 2, "fill": 3, "delete_and_fill": 4, "delete": 5, "delete_and_click": 6, "click": 7, "verification": 8, "upload_resume": 9, "upload_cover_letter": 10, "save": 11, "click_and_view": 12, "add_more": 13, "submit": 14}.get(x[0].lower(), 999))
+        ai_answers.sort(key=lambda x: {
+            "cookies": 0,
+            "skip": 1,
+            "fill": 2,
+            "delete_and_fill": 3,
+            "delete": 4,
+            "delete_and_click": 6,
+            "click": 7,
+            "extra_steps": 8,
+            "upload_resume": 9,
+            "upload_cover_letter": 10,
+            "save": 11,
+            "click_and_view": 12,
+            "add_more": 13,
+            "verification": 14,
+            "submit": 15
+        }.get(x[0].lower(), 999))
+
     click_and_view_count = 0
+
     print(f"ai answers: {ai_answers}")
-    for l in range(len(ai_answers)):
-        current_answer = ai_answers[l]
+
+    for current_answer in ai_answers:
         print(f"current answer: {current_answer}")
-        action = current_answer[0] if len(current_answer) > 0 else None
+
+        action = current_answer[0] if current_answer else None
+
         if action == "click_and_view":
             click_and_view_count += 1
+
     state["click_and_view_count"] = click_and_view_count
     state["current_click_and_view_count"] = 0
-    for i in range(len(ai_answers)):
-        current_answer = ai_answers[i]
-        action = current_answer[0] if len(current_answer ) > 0 else None
+
+    for current_answer in ai_answers:
+
+        action = current_answer[0] if current_answer else None
+
         if not action or action == "skip":
             continue
-        icon = current_answer[1] if len(current_answer ) > 1 else None
+
+        icon = current_answer[1] if len(current_answer) > 1 else None
+
         if not icon:
             continue
+
         if type(icon) == int and icon >= 0:
             current_box = boxes_details[icon]
         else:
             current_box = -1
-        state = execute_action(current_answer=current_answer, current_box=current_box, state=state, full_page_width=full_page_width, full_page_height=full_page_height, process=process, click_and_view_count=click_and_view_count, page_count=page_count)
+
+        state = execute_action(
+            current_answer=current_answer,
+            current_box=current_box,
+            state=state,
+            full_page_width=full_page_width,
+            full_page_height=full_page_height,
+            process=process,
+            click_and_view_count=click_and_view_count,
+            page_count=page_count
+        )
+
     return state
 
 def check_file_popup(state: ApplicationState) -> bool:
@@ -2336,6 +2908,44 @@ There is no upload cover letter icon on the page
             return True, state
     return False, state
 
+def retrieve_user_file(user_id, folder):
+
+    if not user_id:
+        raise ValueError("Missing user_id")
+
+    bucket = supabase.storage.from_("user-files")
+
+    folder_path = f"{user_id}/{folder}"
+
+    files = bucket.list(folder_path)
+
+    valid_files = [
+        file["name"]
+        for file in files
+        if file.get("name")
+        and file["name"].lower().endswith((".pdf", ".docx"))
+    ]
+
+    if not valid_files:
+        raise FileNotFoundError(
+            f"No valid document found in {folder_path}"
+        )
+
+    if len(valid_files) > 1:
+        raise ValueError(
+            f"Multiple documents found in {folder_path}"
+        )
+
+    file_name = valid_files[0]
+
+    file_path = f"{folder_path}/{file_name}"
+
+    file_bytes = bucket.download(file_path)
+
+    print(f"Retrieved document: {file_path}")
+
+    return file_bytes, file_name
+
 def upload_resume_process(current_answer: list, state: ApplicationState):
     complete = check_file_popup(state=state)
     print(f"check file popup: {complete}")
@@ -2352,14 +2962,17 @@ def upload_resume_process(current_answer: list, state: ApplicationState):
     user_id = state.get("user_id")
 
     application_path = "/Users/peytonrivers/application"
-    file_path = f"{user_id}/resume/Resume.pdf"
-    file_name = os.path.basename(file_path)
-    full_path = os.path.join(application_path, file_name)
 
     try:
-        resume_bytes = supabase.storage.from_("user-files").download(file_path)
-    except Exception:
-        print("resume bytes did not work")
+        resume_bytes, file_name = retrieve_user_file(
+            user_id=user_id,
+            folder="resume"
+        )
+
+        full_path = os.path.join(application_path, file_name)
+
+    except Exception as e:
+        print(f"Resume retrieval failed: {e}")
         time.sleep(5)
         pyautogui.press("esc")
         return state
@@ -2392,7 +3005,7 @@ def upload_resume_process(current_answer: list, state: ApplicationState):
     pyautogui.press("esc")
 
     return state
-    
+
 def upload_cover_letter_process(current_answer: list, state: ApplicationState):
     complete = check_file_popup(state=state)
 
@@ -2408,14 +3021,17 @@ def upload_cover_letter_process(current_answer: list, state: ApplicationState):
     user_id = state.get("user_id")
 
     application_path = "/Users/peytonrivers/application"
-    file_path = f"{user_id}/cover_letter/Cover_Letter.pdf"
-    file_name = os.path.basename(file_path)
-    full_path = os.path.join(application_path, file_name)
 
     try:
-        cover_letter_bytes = supabase.storage.from_("user-files").download(file_path)
-    except Exception:
-        print("cover letter bytes did not work")
+        cover_letter_bytes, file_name = retrieve_user_file(
+            user_id=user_id,
+            folder="cover-letter"
+        )
+
+        full_path = os.path.join(application_path, file_name)
+
+    except Exception as e:
+        print(f"Cover letter retrieval failed: {e}")
         pyautogui.press("esc")
         return state
 
@@ -2448,9 +3064,9 @@ def upload_cover_letter_process(current_answer: list, state: ApplicationState):
 
     return state
 
-def find_icon(current_answer: dict, state: ApplicationState):
+def find_icon(current_answer: dict, state: ApplicationState, viewport=False):
     page = state["current_page"]["page"]
-    encoded_bytes, boxes_details, full_page_width, full_page_height = omniparser_process(state=state)
+    encoded_bytes, boxes_details, full_page_width, full_page_height = omniparser_process(state=state, viewport=viewport)
     encoded_bytes = boxes_only_process(encoded_bytes=encoded_bytes, boxes_details=boxes_details)
     page_elements = []
     for i in range(len(boxes_details)):
@@ -2646,6 +3262,7 @@ def execute_action(current_answer: list, current_box: dict, full_page_width: int
         if new_page_count > page_count:
             all_pages = context.pages
             all_pages[-1].close()
+
     elif action == "arrow":
         current_option = current_answer[1]
         desired_option = current_answer[2]
@@ -2653,20 +3270,20 @@ def execute_action(current_answer: list, current_box: dict, full_page_width: int
             option_difference = desired_option - current_option
             if option_difference == 0:
                 time.sleep(0.5)
-                page.keyboard.press("Enter")
+                pyautogui.hotkey("enter")
 
             elif option_difference > 0:
                 for i in range(option_difference):
-                    page.keyboard.press("ArrowDown")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                
+                    pyautogui.hotkey("down")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              
                     time.sleep(0.1)
                 time.sleep(0.5)
-                page.keyboard.press("Enter")
+                pyautogui.hotkey("down")
             else:
                 for i in range(abs(option_difference)):
-                    page.keyboard.press("ArrowUp")
+                    pyautogui.hotkey("up")
                     time.sleep(0.1)
                 time.sleep(0.5)
-                page.keyboard.press("Enter")
+                pyautogui.hotkey("enter")
 
     elif action == "white_pixel":
         white_x, white_y = empty_pixel_process(state=state)
@@ -2855,7 +3472,7 @@ def execute_action(current_answer: list, current_box: dict, full_page_width: int
                 print("height is equal in the submit action")
             if current_height != full_page_height:
                 print("used find icon for submit")
-                encoded_bytes, page_x, page_y, state = find_icon(current_answer=current_answer, state=state)
+                encoded_bytes, page_x, page_y, state = find_icon(current_answer=current_answer, state=state, viewport=True)
             with page.expect_popup() as new_page:
                 page.mouse.click(page_x, page_y)
             new_page = new_page.value
@@ -4366,7 +4983,15 @@ def quick_select_process(current_answer: dict, old_encoded_bytes: str, old_boxes
     total = []
 
     for i in range(len(total_options)):
-        total.append({"option": i, "option_text": total_options[i]})
+        option_text = total_options[i]
+
+        # Jobvite-specific placeholder filtering
+        if "jobvite.com" in page.url:
+            if option_text == "Select your location of residence and language":
+                option_text = ""
+                current_answer.append("This question is mandatory and can not be answered with None")
+
+        total.append({"option": i, "option_text": option_text})
 
     print(f"total options: {total}")
 
@@ -4412,6 +5037,7 @@ User Profile: {state["user_profile"]}
     state = ai_token_tracker(new_tokens=new_tokens, model_name=model_name, state=state)
 
     answer = response["parsed"]
+    print(f"quick select process answer: {answer}")
     desired_option = answer.get("desired_option")
 
     if not isinstance(desired_option, int) or isinstance(desired_option, bool) or desired_option < 0 or desired_option >= len(total_options):
@@ -4425,6 +5051,7 @@ User Profile: {state["user_profile"]}
     try:
         active_element.select_option(index=desired_option)
     except Exception:
+        print(f"exception happened in quick select process")
         return False, state
 
     complete, state = review_quick_process(current_answer=current_answer, desired_text=desired_text, old_encoded_bytes=old_encoded_bytes, old_boxes_details=old_boxes_details, old_page_height=old_page_height, cut_off_height=cut_off_height, state=state)
@@ -5664,7 +6291,7 @@ def quick_rippling_select_process(current_answer: dict, old_encoded_bytes: str, 
 
     return complete, state
 
-def quick_recruiting_dropdown_process(
+def quick_paylocity_dropdown_process(
     current_answer: dict,
     old_encoded_bytes: str,
     old_boxes_details: list[dict],
@@ -11315,7 +11942,7 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
     screenshot = page.screenshot()
     buffer = io.BytesIO(screenshot)
     image = Image.open(buffer)
-    image.show()
+    # image.show()
 
     for frame in page.frames:
         try:
@@ -11567,9 +12194,9 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
             print("quick bamboo worked")
             return complete, state
 
-    elif "recruiting" in url:
-        print("going through quick recruiting dropdown process")
-        complete, state = quick_recruiting_dropdown_process(
+    elif "paylocity" in url:
+        print("going through quick paylocity dropdown process")
+        complete, state = quick_paylocity_dropdown_process(
             current_answer=current_answer,
             old_encoded_bytes=old_encoded_bytes,
             old_boxes_details=old_boxes_details,
@@ -11578,13 +12205,13 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
             state=state
         )
         if complete:
-            print("recruiting shortcut complete")
+            print("paylocity shortcut complete")
             context = state.get("context")
             page_count = len(context.pages)
             full_page_height = page.evaluate("""() => { return Math.max( document.body.scrollHeight, document.documentElement.scrollHeight, document.body.offsetHeight, document.documentElement.offsetHeight, document.body.clientHeight, document.documentElement.clientHeight); }""")
             full_page_width = page.evaluate("""() => { return Math.max( document.body.scrollWidth, document.documentElement.scrollWidth, document.body.offsetWidth, document.documentElement.offsetWidth, document.body.clientWidth, document.documentElement.clientWidth ); }""")
             state = execute_action(current_answer=["white_pixel", -1], current_box=-1, full_page_height=full_page_height, full_page_width=full_page_width, page_count=page_count, state=state)
-            print("quick recruiting worked")
+            print("quick paylocity worked")
             return complete, state
 
     elif "oracle" in url:
@@ -11598,7 +12225,7 @@ def shortcut_process(current_answer: list, old_encoded_bytes: str, old_boxes_det
             state=state
         )
         if complete:
-            print("recruiting shortcut complete")
+            print("oracle shortcut complete")
             return complete, state
 
     print(f"Shortcut Process Complete: {complete}")
@@ -11613,6 +12240,7 @@ def extra_steps_process(current_answer: list, old_encoded_bytes: str, old_boxes_
     print("------------------------------------------------------------------------------------------------------------")
     time.sleep(5)
     pyautogui_image = pyautogui.screenshot(region=(10, 40, old_page_width, 910))
+    pyautogui_image.show()
     buffer = io.BytesIO()
     pyautogui_image.save(buffer, format="PNG")
     pyautogui_bytes = buffer.getvalue()
@@ -11824,7 +12452,7 @@ User Profile: {state["user_profile"]}
             state = search_process(current_answer=current_answer, list_text=list_text, old_encoded_bytes=old_encoded_bytes, old_boxes_details=old_boxes_details, old_page_height=old_page_height, cut_off_height=cut_off_height, old_x=page_x, old_y=page_y, old_cropped_boxes_details=boxes_details, state=state)
         if action_type == "time":
             url = page.url.lower()
-            if "rippling" in url or "recruiting" in url:
+            if "rippling" in url or "paylocity" in url:
                 page.keyboard.press("ArrowLeft")
                 page.keyboard.press("ArrowLeft")
     
@@ -17508,7 +18136,7 @@ def load_user(state: ApplicationState):
 
             # ── Job Application Information ──────────
             "job_source": "If asked how the job was found, prefer Other, Job Board, Website, or the closest equivalent that accurately describes the source.",
-            "has_account": True
+            "has_account": False
         }
 
     print("User profile successfully loaded.")
@@ -17652,9 +18280,9 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
         browser.close()
 
 user_id = "b9da5d57-e4a2-4fb7-be10-450d9bf74f9b"
-url = "https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/jobsearch/job/352861/?utm_source=chatgpt.com"
-company_name = "Oracle"
-company_position = "Intern Software Engineer"
+url = "https://testing-kohl-psi.vercel.app/"
+company_name = "Acme Technologies"
+company_position = "Software Engineer"
 
 the_start_time = time.perf_counter()
 

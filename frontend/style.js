@@ -50,7 +50,7 @@
    API CONFIG
    ============================================================ */
 
-const API_URL = "https://api.apply-r.com";
+const API_URL = "https://api.applyjo.com";
 
 async function apiFetch(url, options = {}) {
 

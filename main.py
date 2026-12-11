@@ -194,6 +194,32 @@ def extract_text(file_bytes: bytes, filename: str) -> str:
         detail="Only PDF and DOCX files are supported"
     )
 
+DOCUMENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+}
+
+
+def validate_document(filename):
+
+    if not filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Missing document filename"
+        )
+
+    filename = filename.replace("\\", "/").split("/")[-1]
+
+    extension = os.path.splitext(filename)[1].lower()
+
+    if extension not in DOCUMENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF and DOCX files are supported"
+        )
+
+    return filename, DOCUMENT_TYPES[extension]
+
 @app.post("/complete-skill")
 async def complete_skill(
     linkedin_url: str | None = Form(None),
@@ -228,39 +254,75 @@ async def complete_skill(
             if school else []
         )
 
+        # ── Validate Documents ─────────────────────
+        resume_filename, resume_content_type = validate_document(
+            resume.filename
+        )
+
+        cover_letter_filename, cover_letter_content_type = validate_document(
+            cover_letter.filename
+        )
+
         # ── Read Documents ─────────────────────────
         resume_bytes = await resume.read()
         cover_letter_bytes = await cover_letter.read()
 
-        # ── Extract Document Text ──────────────────
-        resume_text = extract_text(
-            resume_bytes,
-            resume.filename
-        )
+        if not resume_bytes or not cover_letter_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Documents cannot be empty"
+            )
 
-        cover_letter_text = extract_text(
-            cover_letter_bytes,
-            cover_letter.filename
-        )
+        # ── Extract Document Text ──────────────────
+        try:
+            resume_text = extract_text(
+                resume_bytes,
+                resume_filename
+            )
+
+            cover_letter_text = extract_text(
+                cover_letter_bytes,
+                cover_letter_filename
+            )
+
+        except Exception:
+            raise HTTPException(
+                status_code=422,
+                detail="Unable to read the uploaded documents"
+            )
+
+        # ── Previous Storage Paths ─────────────────
+        old_resume_path = user.resume
+        old_cover_letter_path = user.cover_letter
 
         # ── Generate Storage Paths ─────────────────
-        resume_path = f"{user_id}/resume/{resume.filename}"
+        resume_path = (
+            f"{user_id}/resume/{resume_filename}"
+        )
 
         cover_letter_path = (
-            f"{user_id}/cover-letter/{cover_letter.filename}"
+            f"{user_id}/cover-letter/{cover_letter_filename}"
         )
 
         # ── Upload Documents ───────────────────────
-        supabase.storage.from_("user-files").upload(
+        bucket = supabase.storage.from_("user-files")
+
+        bucket.upload(
             path=resume_path,
             file=resume_bytes,
-            file_options={"upsert": "true"}
+            file_options={
+                "upsert": "true",
+                "content-type": resume_content_type
+            }
         )
 
-        supabase.storage.from_("user-files").upload(
+        bucket.upload(
             path=cover_letter_path,
             file=cover_letter_bytes,
-            file_options={"upsert": "true"}
+            file_options={
+                "upsert": "true",
+                "content-type": cover_letter_content_type
+            }
         )
 
         # ── Professional Links ─────────────────────
@@ -284,13 +346,41 @@ async def complete_skill(
 
         # ── Save Information ───────────────────────
         db.commit()
-        db.refresh(user)
+
+        # ── Remove Previous Documents ──────────────
+        old_files = []
+
+        if (
+            old_resume_path
+            and old_resume_path != resume_path
+            and old_resume_path.startswith(f"{user_id}/resume/")
+        ):
+            old_files.append(old_resume_path)
+
+        if (
+            old_cover_letter_path
+            and old_cover_letter_path != cover_letter_path
+            and old_cover_letter_path.startswith(f"{user_id}/cover-letter/")
+        ):
+            old_files.append(old_cover_letter_path)
+
+        if old_files:
+            try:
+                bucket.remove(old_files)
+                print("Previous documents removed successfully")
+
+            except Exception as e:
+                print(f"Previous document cleanup failed: {e}")
 
         return {
             "message": "Skill information saved successfully",
             "resume_path": resume_path,
             "cover_letter_path": cover_letter_path
         }
+
+    except HTTPException:
+        db.rollback()
+        raise
 
     except Exception as e:
         traceback.print_exc()

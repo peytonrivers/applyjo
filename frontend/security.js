@@ -1,5 +1,5 @@
 
-const API_URL = "https://api.apply-r.com";
+const API_URL = "https://api.applyjo.com";
 
 async function apiFetch(url, options = {}) {
   const res = await fetch(url, {
@@ -682,7 +682,7 @@ form.addEventListener("submit", async (e) => {
     );
 
     alert(
-      "Unable to connect to ApplyR. Please try again."
+      "Unable to connect to ApplyJo. Please try again."
     );
 
   } finally {
