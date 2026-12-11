@@ -31,6 +31,8 @@ app.add_middleware(
     allow_origins=[
         "https://apply-r.com",
         "https://www.apply-r.com",
+        "https://applyjo.com",
+        "https://www.applyjo.com",
         "https://www.api.apply-r.com",
         "https://api.apply-r.com",
         "https://applyr-one.vercel.app",
@@ -63,7 +65,7 @@ def get_current_user_id(request: Request) -> str:
 
 @app.get("/")
 def root():
-    return {"message": "ApplyR API is live"}
+    return {"message": "ApplyJo API is live"}
 
 
 class SignupForm(BaseModel):
@@ -749,7 +751,7 @@ class DetailsForm(BaseModel):
 
         if not self.application_authorized:
             raise ValueError(
-                "You must authorize ApplyR to submit applications."
+                "You must authorize ApplyJo to submit applications."
             )
 
         if not self.terms_accepted:

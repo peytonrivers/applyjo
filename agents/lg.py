@@ -1873,7 +1873,7 @@ reason: whatever your reason
     print(f"total ai calls: {state['total_ai_calls']}")
     details = response["raw"]
     answer = response["parsed"]
-    print(f"applyr process answer: {answer}")
+    print(f"applyjo process answer: {answer}")
     new_tokens, model_name = details_process(details=details)
     print(f"new tokens: {new_tokens}")
     state = ai_token_tracker(new_tokens=new_tokens, model_name=model_name, state=state)
@@ -17745,7 +17745,7 @@ def load_test_user(state: ApplicationState):
         # ── Links ──────────────────────────────────
         "linkedin_url": "https://linkedin.com/in/peytonrivers",
         "github_url": "https://github.com/peytonrivers",
-        "portfolio_url": "https://apply-r.com",
+        "portfolio_url": "https://applyjo.com",
 
         # ── Work Experience ────────────────────────
 
@@ -17870,7 +17870,7 @@ Software Engineering Concepts:
 
 PROJECT EXPERIENCE
 
-ApplyR
+ApplyJo
 Founder and Software Developer
 AI-Powered Job Application Automation Platform
 
@@ -17968,7 +17968,7 @@ experience have allowed me to develop a strong foundation in
 programming, problem-solving, mathematics, database management,
 and software engineering.
 
-Outside of my coursework, I am developing ApplyR, an
+Outside of my coursework, I am developing ApplyJo, an
 AI-powered job application automation platform that combines
 artificial intelligence, browser automation, computer vision,
 and full-stack software development.

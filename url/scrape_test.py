@@ -88,7 +88,7 @@ async def extract_apply_url(page, linkedin_url: str) -> str | None:
 
 async def main():
     print("=" * 60)
-    print("  ApplyR — LinkedIn Apply URL Scraper")
+    print("  ApplyJo — LinkedIn Apply URL Scraper")
     print("=" * 60)
 
     all_results = []
