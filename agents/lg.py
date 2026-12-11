@@ -778,7 +778,7 @@ def reliable_screenshot(page):
 
     print("Going through PyAutoGUI screenshot fallback")
 
-    marker_id = f"applyr-screenshot-{uuid.uuid4().hex}"
+    marker_id = f"applyjo-screenshot-{uuid.uuid4().hex}"
 
     try:
 
