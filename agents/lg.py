@@ -18280,6 +18280,7 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
         browser.close()
 
 user_id = "b9da5d57-e4a2-4fb7-be10-450d9bf74f9b"
+user_id = "6d0da6b5-2be5-4025-a03c-7c3ff160bdf2"
 url = "https://testing-kohl-psi.vercel.app/"
 company_name = "Acme Technologies"
 company_position = "Software Engineer"

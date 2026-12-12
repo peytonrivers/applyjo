@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 import traceback
 import io
+import re
+from sqlalchemy import func, text
 
 
 import pdfplumber
@@ -766,6 +768,57 @@ class DetailsForm(BaseModel):
 
         return self
 
+def generate_application_email(
+    first_name: str,
+    last_name: str,
+    db: Session
+) -> str:
+
+    # Generate lowercase base name
+    base_name = f"{first_name or ''}{last_name or ''}".lower()
+
+    # Remove spaces and unsupported characters
+    base_name = re.sub(r"[^a-z0-9]", "", base_name)
+
+    if not base_name:
+        raise ValueError("Unable to generate application email")
+
+    base_name = base_name[:50]
+
+    # Prevent simultaneous signups from generating the same email
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(20261211)")
+    )
+
+    # Retrieve all existing emails matching the base name
+    existing_emails = db.query(
+        Users.application_email
+    ).filter(
+        func.lower(Users.application_email).like(
+            f"{base_name}%@applyjo.com"
+        )
+    ).all()
+
+    # Convert results into a set for efficient lookup
+    taken_emails = {
+        email[0].lower()
+        for email in existing_emails
+        if email[0]
+    }
+
+    # Start without a numerical suffix
+    email_index = 0
+    application_email = f"{base_name}@applyjo.com"
+
+    # Increment until an available email is found
+    while application_email in taken_emails:
+        email_index += 1
+        application_email = (
+            f"{base_name}{email_index}@applyjo.com"
+        )
+
+    return application_email
+
 @app.post("/complete-details")
 def process_details(
     data: DetailsForm,
@@ -774,7 +827,7 @@ def process_details(
 ):
     user = db.query(Users).filter(
         Users.user_id == user_id
-    ).first()
+    ).with_for_update().first()
 
     if not user:
         raise HTTPException(
@@ -800,6 +853,14 @@ def process_details(
         user.application_authorized = data.application_authorized
         user.terms_accepted = data.terms_accepted
         user.privacy_acknowledged = data.privacy_acknowledged
+
+        # ── Generate Application Email ──────────────
+        if not user.application_email or not user.application_email.strip():
+            user.application_email = generate_application_email(
+                first_name=user.first_name,
+                last_name=user.last_name,
+                db=db
+            )
 
         # ── Complete Registration ───────────────────
         user.signup_complete = True
