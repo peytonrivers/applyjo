@@ -172,6 +172,9 @@ class Jobs(Base):
     is_active = Column(Boolean, nullable=False, default=True)
     scraped_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
+class AppplicationEmail(Base):
+    __tablename__ = "application_email"
+    
 
 def init_db():
     Base.metadata.create_all(bind=engine)
