@@ -1,6 +1,10 @@
 import sqlalchemy
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, func, ForeignKey, Date
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import (
+    create_engine, Column, Integer, String, Boolean,
+    Text, DateTime, func, ForeignKey, Date,
+    Index, UniqueConstraint
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import sessionmaker, declarative_base
 import uuid
 from uuid import uuid4
@@ -172,8 +176,40 @@ class Jobs(Base):
     is_active = Column(Boolean, nullable=False, default=True)
     scraped_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
-class AppplicationEmail(Base):
+class ApplicationEmail(Base):
     __tablename__ = "application_email"
+
+    email_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id = Column(String, ForeignKey("users.user_id"), nullable=False)
+    message_id = Column(Text, nullable=True)
+    sender = Column(Text, nullable=False)
+    recipient = Column(Text, nullable=False)
+    subject = Column(Text, nullable=True)
+
+    body_text = Column(Text, nullable=True)
+    body_html = Column(Text, nullable=True)
+    headers = Column(JSONB, nullable=False, default=list)
+    links = Column(JSONB, nullable=False, default=list)
+    attachments = Column(JSONB, nullable=False, default=list)
+
+    received_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    raw_email_path = Column(Text, nullable=False)
+    is_read = Column(Boolean, nullable=False, server_default="false")
+    content_hash = Column(String(64), nullable=False)
+
+    __table_args__ = (
+        Index(
+            "idx_application_email_user_time",
+            user_id,
+            received_at.desc(),
+            email_id.desc()
+        ),
+        UniqueConstraint(
+            "user_id",
+            "content_hash",
+            name="uq_application_email_user_hash"
+        ),
+    )
     
 
 def init_db():

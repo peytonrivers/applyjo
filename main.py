@@ -1,20 +1,31 @@
-from fastapi import FastAPI, Depends, HTTPException, Request, Form, File, UploadFile, Depends
+from fastapi import FastAPI, Depends, HTTPException, Request, Form, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from jose import JWTError, jwt
 from auth import router as auth_router
 from dotenv import load_dotenv
-import os
-from database.database import Users, get_db
+
+from database.database import Users, ApplicationEmail, get_db
 from database.storage import supabase
-from pydantic import BaseModel
-from sqlalchemy.orm import Session
-from datetime import date
+
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy.orm import Session
+from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError
+
+from datetime import date, datetime, timezone
 from typing import Literal
+from uuid import uuid4
+from email import policy
+from email.parser import BytesParser
+from html.parser import HTMLParser
+from urllib.parse import urlparse
+
+import os
 import traceback
 import io
 import re
-from sqlalchemy import func, text
+import secrets
+import hashlib
 
 
 import pdfplumber
@@ -882,3 +893,267 @@ def process_details(
             status_code=500,
             detail="Unable to save details information"
         )
+
+# ----------------- Email FastAPI Section ------------------
+class EmailLinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            for name, value in attrs:
+                if name == "href" and value:
+                    self.links.append(value)
+
+
+def parse_application_email(raw_email: bytes):
+    message = BytesParser(
+        policy=policy.default
+    ).parsebytes(raw_email)
+
+    headers = [
+        {"name": name, "value": str(value)}
+        for name, value in message.raw_items()
+    ]
+
+    text_part = message.get_body(
+        preferencelist=("plain",)
+    )
+
+    html_part = message.get_body(
+        preferencelist=("html",)
+    )
+
+    body_text = text_part.get_content() if text_part else None
+    body_html = html_part.get_content() if html_part else None
+
+    links = []
+
+    if body_text:
+        links.extend(
+            re.findall(r'https?://[^\s<>"\']+', body_text)
+        )
+
+    if body_html:
+        parser = EmailLinkParser()
+        parser.feed(body_html)
+        links.extend(parser.links)
+
+    links = list(dict.fromkeys(
+        link for link in links
+        if urlparse(link).scheme.lower() in ("http", "https")
+    ))
+
+    attachments = []
+
+    for part in message.walk():
+        if part.is_multipart():
+            continue
+
+        if (
+            part.get_content_disposition() == "attachment"
+            or part.get_filename()
+        ):
+            content = part.get_payload(decode=True) or b""
+
+            attachments.append({
+                "filename": part.get_filename(),
+                "content_type": part.get_content_type(),
+                "content_id": part.get("Content-ID"),
+                "size": len(content)
+            })
+
+    return {
+        "message_id": message.get("Message-ID"),
+        "subject": str(message.get("Subject", "")),
+        "body_text": body_text,
+        "body_html": body_html,
+        "headers": headers,
+        "links": links,
+        "attachments": attachments
+    }
+
+CLOUDFLARE_EMAIL_SECRET = os.getenv("CLOUDFLARE_EMAIL_SECRET")
+EMAIL_BUCKET = "user-emails"
+MAX_EMAIL_SIZE = 25_000_000
+
+
+@app.post("/email/inbound")
+async def receive_application_email(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    # 1. Authenticate Cloudflare
+    authorization = request.headers.get("Authorization", "")
+
+    if not CLOUDFLARE_EMAIL_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Email service not configured"
+        )
+
+    expected = f"Bearer {CLOUDFLARE_EMAIL_SECRET}"
+
+    if not secrets.compare_digest(
+        authorization.encode(),
+        expected.encode()
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized"
+        )
+
+    # 2. Retrieve email information
+    sender = request.headers.get("X-Email-From")
+    recipient = request.headers.get("X-Email-To")
+    received_at_header = request.headers.get(
+        "X-Email-Received-At"
+    )
+
+    if sender is None or not recipient:
+        raise HTTPException(
+            status_code=400,
+            detail="Missing email information"
+        )
+
+    recipient = recipient.strip().lower()
+
+    try:
+        received_at = (
+            datetime.fromisoformat(
+                received_at_header.replace("Z", "+00:00")
+            )
+            if received_at_header
+            else datetime.now(timezone.utc)
+        )
+        if received_at.tzinfo is None:
+            raise ValueError("Missing timezone")
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid receipt timestamp"
+        )
+
+    # 3. Identify the user
+    user = db.query(Users).filter(
+        Users.application_email == recipient
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="Recipient not found"
+        )
+
+    user_id = user.user_id
+
+    # 4. Retrieve original email
+    buffer = bytearray()
+
+    async for chunk in request.stream():
+        if len(buffer) + len(chunk) > MAX_EMAIL_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Email exceeds size limit"
+            )
+
+        buffer.extend(chunk)
+
+    raw_email = bytes(buffer)
+
+    if not raw_email:
+        raise HTTPException(
+            status_code=400,
+            detail="Empty email"
+        )
+
+    # 5. Generate hash and check duplicates
+    content_hash = hashlib.sha256(raw_email).hexdigest()
+
+    existing_email = db.query(ApplicationEmail).filter(
+        ApplicationEmail.user_id == user_id,
+        ApplicationEmail.content_hash == content_hash
+    ).first()
+
+    if existing_email:
+        return {
+            "success": True,
+            "duplicate": True,
+            "email_id": str(existing_email.email_id)
+        }
+
+    # 6. Parse email
+    parsed_email = parse_application_email(raw_email)
+
+    email_id = uuid4()
+
+    raw_email_path = (
+        f"{user_id}/{email_id}/original.eml"
+    )
+
+    # 7. Upload original email
+    bucket = supabase.storage.from_(EMAIL_BUCKET)
+
+    bucket.upload(
+        path=raw_email_path,
+        file=raw_email,
+        file_options={
+            "content-type": "message/rfc822",
+            "upsert": "false"
+        }
+    )
+
+    # 8. Create database record
+    application_email = ApplicationEmail(
+        email_id=email_id,
+        user_id=user_id,
+        sender=sender,
+        recipient=recipient,
+        received_at=received_at,
+        raw_email_path=raw_email_path,
+        content_hash=content_hash,
+        is_read=False,
+        **parsed_email
+    )
+
+    try:
+        db.add(application_email)
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+
+        existing_email = db.query(ApplicationEmail).filter(
+            ApplicationEmail.user_id == user_id,
+            ApplicationEmail.content_hash == content_hash
+        ).first()
+
+        bucket.remove([raw_email_path])
+
+        if existing_email:
+            return {
+                "success": True,
+                "duplicate": True,
+                "email_id": str(existing_email.email_id)
+            }
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database integrity error"
+        )
+
+    except Exception:
+        db.rollback()
+        # Retain the original object for reconciliation.
+        raise HTTPException(
+            status_code=500,
+            detail="Email storage requires reconciliation"
+        )
+
+    # 9. Confirm successful ingestion
+    return {
+        "success": True,
+        "duplicate": False,
+        "email_id": str(email_id)
+    }
