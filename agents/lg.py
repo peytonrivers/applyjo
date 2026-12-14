@@ -355,6 +355,13 @@ def coordinates_process(coordinates: list, full_page_width, full_page_height):
     middle_y = (y1 + y2) / 2
     page_x = (middle_x * full_page_width)
     page_y = (middle_y * full_page_height)
+
+    print(f"Original bounding box: {coordinates}")
+    print(f"Full page width: {full_page_width}")
+    print(f"Full page height: {full_page_height}")
+    print(f"Normalized midpoint: ({middle_x}, {middle_y})")
+    print(f"Calculated midpoint: ({page_x}, {page_y})")
+
     return page_x, page_y
 
 def cropped_coordinates_process(full_page_height1: int, full_page_height2: int, min_cut_off_height: int, desired_bbox: list[float]):
@@ -1102,52 +1109,64 @@ def screenshot_process(state: ApplicationState, viewport=False):
     print(f"viewport: {viewport}")
     print("----------------------------------------------")
 
-    if viewport:
-
-        print("going through viewport------------------------------------------------------------------------------------------")
-
-        full_page_width, full_page_height = page_width_and_height_process(
-            state=state
-        )
-
-    else:
-
-        full_page_width = page.evaluate("""() => {
-            return Math.max(
-                document.body.scrollWidth,
-                document.documentElement.scrollWidth,
-                document.body.offsetWidth,
-                document.documentElement.offsetWidth,
-                document.body.clientWidth,
-                document.documentElement.clientWidth
-            );
-        }""")
-
-        full_page_height = page.evaluate("""() => {
-            return Math.max(
-                document.body.scrollHeight,
-                document.documentElement.scrollHeight,
-                document.body.offsetHeight,
-                document.documentElement.offsetHeight,
-                document.body.clientHeight,
-                document.documentElement.clientHeight
-            );
-        }""")
-
-    print(f"full page width: {full_page_width}")
-    print(f"full page height: {full_page_height}")
-
     screenshot = reliable_screenshot(page)
 
     encoded_bytes = base64.b64encode(screenshot).decode("utf-8")
 
-    decoded_bytes = base64.b64decode(
-        encoded_bytes.encode("utf-8")
+    image = Image.open(
+        io.BytesIO(screenshot)
+    ).convert("RGB")
+
+    image_width, image_height = image.size
+
+    # Get the actual browser viewport dimensions in CSS pixels.
+    geometry = page.evaluate("""() => ({
+        width: window.innerWidth,
+        height: window.innerHeight,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        dpr: window.devicePixelRatio
+    })""")
+
+    full_page_width = geometry["width"]
+    full_page_height = geometry["height"]
+
+    expected_width = round(
+        full_page_width * geometry["dpr"]
     )
 
-    image = Image.open(
-        io.BytesIO(decoded_bytes)
-    ).convert("RGB")
+    expected_height = round(
+        full_page_height * geometry["dpr"]
+    )
+
+    print("--------------- SCREENSHOT DEBUG ---------------")
+
+    print(f"Screenshot width: {image_width}")
+    print(f"Screenshot height: {image_height}")
+
+    print(f"Viewport width: {full_page_width}")
+    print(f"Viewport height: {full_page_height}")
+
+    print(f"Expected screenshot width: {expected_width}")
+    print(f"Expected screenshot height: {expected_height}")
+
+    print(f"Device pixel ratio: {geometry['dpr']}")
+    print(f"Scroll X: {geometry['scrollX']}")
+    print(f"Scroll Y: {geometry['scrollY']}")
+
+    if (
+        image_width != expected_width
+        or image_height != expected_height
+    ):
+        raise RuntimeError(
+            "Screenshot dimensions do not match browser viewport"
+        )
+
+    print("Screenshot dimensions verified")
+    print("------------------------------------------------")
+
+    print(f"full page width: {full_page_width}")
+    print(f"full page height: {full_page_height}")
 
     print(f"Total AI calls: {state['total_ai_calls']}")
     print(f"Total OmniParser calls: {state['total_omniparser_calls']}")
@@ -1548,8 +1567,8 @@ def decide_page(state: ApplicationState):
     decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
-    # image.show()
-    # state = refresh_application_emails_process(state=state)
+    image.show()
+    state = refresh_application_emails_process(state=state)
 
     exit = "4. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank , (this should almost never be used)."
     promt = "1. apply - You choose this page if we need to click apply now, apply manually to start the application, or for cookies."
@@ -1616,7 +1635,7 @@ def decide_page(state: ApplicationState):
     print(f"AI details: {details}")
     print(f"AI decision: {decision}")
     print(f"decide page memory pecent: {memory.percent}%")
-    # state = refresh_application_emails_process(state=state)
+    state = refresh_application_emails_process(state=state)
     return state
 
 def decide_routing(state: ApplicationState):
@@ -2003,7 +2022,8 @@ def answser_question_process(state: ApplicationState):
         image = Image.open(buffer)
         image.show()
         page_elements = []
-        # state = refresh_application_emails_process(state=state)
+        state = refresh_application_emails_process(state=state)
+        print(f"user emails: {state["user_profile"]["user_emails"]}")
         for i in range(len(boxes_details)):
             current_box = boxes_details[i]
             icon = current_box["icon"]
@@ -2237,7 +2257,7 @@ User Profile: {state["user_profile"]}
         context = state.get("context")
         page_count = len(context.pages)
         state = action_process(ai_answers=ai_answers, boxes_details=boxes_details, state=state, full_page_width=full_page_width, full_page_height=full_page_height, page_count=page_count)
-        # state = refresh_application_emails_process(state=state)
+        state = refresh_application_emails_process(state=state)
         state, decision, all_reasons, previous_encoded_bytes = review_answer_question_process(state=state, all_text=all_text, all_reasons=all_reasons, previous_encoded_bytes=previous_encoded_bytes)
         if len(all_text) > 3:
             del all_text[-1]
@@ -2262,7 +2282,7 @@ User Profile: {state["user_profile"]}
 
 def review_answer_question_process(state: ApplicationState, all_text: list[str], all_reasons: list[str], previous_encoded_bytes: str):
     time.sleep(4.5)
-    # state = refresh_application_emails_process(state=state)
+    state = refresh_application_emails_process(state=state)
     page = state["current_page"]["page"]
     encoded_bytes, full_page_width, full_page_height = screenshot_process(state=state, viewport=True)
     do_not_use, boxes_details, full_page_width, full_page_height = omniparser_process(encoded_bytes=encoded_bytes, state=state)
@@ -2388,7 +2408,7 @@ Ex 4:
         state["signup_action"] = "exit"
 
     all_reasons.append(reason)
-    # state = refresh_application_emails_process(state=state)
+    state = refresh_application_emails_process(state=state)
     return state, decision, all_reasons, previous_encoded_bytes
 
 def action_process(ai_answers: list[list], boxes_details: list[dict], state: ApplicationState, full_page_width: int, full_page_height: int, process=None, page_count=None):
@@ -2470,10 +2490,17 @@ def action_process(ai_answers: list[list], boxes_details: list[dict], state: App
         if not action or action == "skip":
             continue
 
-        icon = current_answer[1] if len(current_answer) > 1 else None
+        if action == "previous_page":
+            icon = -1
 
-        if not icon:
-            continue
+        elif action == "go_to":
+            icon = current_answer[2] if len(current_answer) > 2 else -1
+
+        else:
+            icon = current_answer[1] if len(current_answer) > 1 else None
+
+            if icon is None:
+                continue
 
         if type(icon) == int and icon >= 0:
             current_box = boxes_details[icon]
@@ -18274,7 +18301,7 @@ def load_user(state: ApplicationState):
             "job_source": "If asked how the job was found, prefer Other, Job Board, Website, or the closest equivalent that accurately describes the source.",
             "company_name": state.get("company_name"),
             "company_position": state.get("company_position"),
-            "user_emails": [{"sender":"security@northstarsoftware.example","subject":"Verify your email address","body_text":"Your one-time verification code is 829104. Enter this code to continue your registration. This code expires in 10 minutes.","links":[],"attachments":[]},{"sender":"no-reply@acmetechnologies.example","subject":"Confirm your email address","body_text":"Thank you for your interest in the Software Engineer Intern position.\n\nPlease confirm your email address by visiting the following link:\n\nhttps://testing-kohl-psi.vercel.app/verification_link.html?verify=acme583291\n\nOnce your email address has been verified, return to your application to continue.","links":["https://testing-kohl-psi.vercel.app/verification_link.html?verify=acme583291"],"attachments":[]},{"sender":"recruiting@vertexsystems.example","subject":"Application received","body_text":"Thank you for submitting your application for the Software Engineer Intern position. Our recruiting team will contact you if selected for an interview.","links":[],"attachments":[]},{"sender":"no-reply@cloudpoint.example","subject":"Your email verification code","body_text":"To verify your email address and continue your application, enter the following six-digit code: 619382. This code expires in 15 minutes.","links":[],"attachments":[]},{"sender":"accounts@talentbridge.example","subject":"Confirm your candidate account","body_text":"Your verification code is 305927. If you did not request this code, please disregard this message.","links":[],"attachments":[]}],
+            "user_emails": [],
             "has_account": False
         }
 
@@ -18422,9 +18449,9 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
 user_id = "b9da5d57-e4a2-4fb7-be10-450d9bf74f9b"
 # user_id = "6d0da6b5-2be5-4025-a03c-7c3ff160bdf2"
 
-url = "https://testing-kohl-psi.vercel.app/"
-company_name = "Acme Technologies"
-company_position = "Software Engineer"
+url = "https://www.amazon.jobs/en/jobs/10552937/software-development-engineer-intern-summer-2027-usa"
+company_name = "Amazon"
+company_position = "Software Development Engineer Intern"
 
 the_start_time = time.perf_counter()
 

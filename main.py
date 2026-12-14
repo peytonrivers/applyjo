@@ -19,6 +19,7 @@ from email import policy
 from email.parser import BytesParser
 from html.parser import HTMLParser
 from urllib.parse import urlparse
+from bs4 import BeautifulSoup
 
 import os
 import traceback
@@ -907,6 +908,19 @@ class EmailLinkParser(HTMLParser):
                     self.links.append(value)
 
 
+def html_to_text(html: str) -> str:
+
+    if not html:
+        return ""
+
+    soup = BeautifulSoup(html, "html.parser")
+
+    for element in soup(["script", "style", "head", "noscript"]):
+        element.decompose()
+
+    return soup.get_text(separator=" ", strip=True)
+
+
 def parse_application_email(raw_email: bytes):
     message = BytesParser(
         policy=policy.default
@@ -927,6 +941,19 @@ def parse_application_email(raw_email: bytes):
 
     body_text = text_part.get_content() if text_part else None
     body_html = html_part.get_content() if html_part else None
+
+    # Convert HTML to plain text when no plain-text body exists.
+    if not body_text or not body_text.strip():
+
+        if body_html:
+            print("No plain-text email body. Converting HTML to text.")
+
+            body_text = html_to_text(body_html)
+
+            print(f"Extracted text length: {len(body_text)}")
+
+        else:
+            body_text = ""
 
     links = []
 
