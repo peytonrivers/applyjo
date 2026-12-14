@@ -35,9 +35,10 @@ import math
 import subprocess
 import supervision as sv
 from database.storage import supabase
-from database.database import Session, Users
-from datetime import date, datetime
+from database.database import Session, Users, ApplicationEmail, get_db
+from datetime import date, datetime, timezone
 from bs4 import BeautifulSoup
+from urllib.parse import urlparse
 
 import pyautogui
 pyautogui.FAILSAFE = False
@@ -207,6 +208,58 @@ def ai_token_tracker(new_tokens: dict, model_name: str, state: ApplicationState)
          "total_cost": total
     }
     print(f"Total ${total}")
+    return state
+
+def refresh_application_emails_process(state: ApplicationState):
+    print("Checking for user emails")
+
+    user_id = state["user_id"]
+    application_start_time = state["application_start_time"]
+
+    db_generator = get_db()
+    db = next(db_generator)
+
+    try:
+        results = (
+            db.query(
+                ApplicationEmail.sender,
+                ApplicationEmail.subject,
+                ApplicationEmail.body_text,
+                ApplicationEmail.links,
+                ApplicationEmail.attachments
+            )
+            .filter(
+                ApplicationEmail.user_id == user_id,
+                ApplicationEmail.received_at >= application_start_time
+            )
+            .order_by(
+                ApplicationEmail.received_at.desc(),
+                ApplicationEmail.email_id.desc()
+            )
+            .all()
+        )
+
+        user_emails = [
+            {
+                "sender": email.sender,
+                "subject": email.subject or "",
+                "body_text": email.body_text or "",
+                "links": email.links or [],
+                "attachments": email.attachments or []
+            }
+            for email in results
+        ]
+
+        state["user_profile"]["user_emails"] = user_emails
+
+        print(f"Total user emails: {len(user_emails)}")
+
+    except Exception as e:
+        print(f"Error retrieving user emails: {e}")
+
+    finally:
+        db_generator.close()
+
     return state
 
 def details_process(details: dict):
@@ -1496,8 +1549,9 @@ def decide_page(state: ApplicationState):
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
     # image.show()
+    # state = refresh_application_emails_process(state=state)
 
-    exit = "4. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank, (this should almost never be used)."
+    exit = "4. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank , (this should almost never be used)."
     promt = "1. apply - You choose this page if we need to click apply now, apply manually to start the application, or for cookies."
     body_text = page.locator("body").inner_text() or ""
     prompt = f"""Your an AI Application Helper and your job is to decide what page this is.
@@ -1514,7 +1568,8 @@ def decide_page(state: ApplicationState):
 
     1. forms - If it is not wait or complete choose forms.
     2. wait - if the page is blank with pertty much no text.
-    3. complete - If the application is the complete and fully submitted please mark this as complete so we can tell the user that his application is fully submitted.
+    3. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank , (this should almost never be used)."
+    4. complete - If the application is the complete and fully submitted please mark this as complete so we can tell the user that his application is fully submitted.
 
     If cookies are present always choose the cookies option.
     """
@@ -1561,6 +1616,7 @@ def decide_page(state: ApplicationState):
     print(f"AI details: {details}")
     print(f"AI decision: {decision}")
     print(f"decide page memory pecent: {memory.percent}%")
+    # state = refresh_application_emails_process(state=state)
     return state
 
 def decide_routing(state: ApplicationState):
@@ -1947,6 +2003,7 @@ def answser_question_process(state: ApplicationState):
         image = Image.open(buffer)
         image.show()
         page_elements = []
+        # state = refresh_application_emails_process(state=state)
         for i in range(len(boxes_details)):
             current_box = boxes_details[i]
             icon = current_box["icon"]
@@ -1972,7 +2029,7 @@ GOAL
 - Use the input/option icon, not the question-label icon, when possible.
 
 ACTIONS
-verification: If there needs to verify account/password/captcha anything to do with verification have that in the answers.
+verification: If there needs to do some captcha/cloudflare anything to prove you are real (not verify the email).
 skip: No change needed or question should be skipped.
 fill: Fill an empty input. Requires action_text + icon. (don't use fill for time questions)
 delete: Clear incorrect/unwanted text (only meant for text). Requires icon.
@@ -1987,6 +2044,8 @@ save: we use this to click and save an entry
 submit: Finalize or advance the completed page/section or submit application (you should always have except in rare situations like there is not submit/advance/continue icon on the page). Requires icon. (use this for applyr, use submit action for apply).
 cookies: Should be used to accept cookies. Requires icon.
 exit: If the application asks for the users social security immediately answer with exit so we can leave the application.
+go_to: Open a URL in a new page to verify an email or continue the application. Requires URL + icon (-1 if not needed).
+previous_page: Return to the previous open page if needed to continue the application. No icon required.
 
 IMPORTANT
 - Use click for visible choices such as radio buttons and checkboxes.
@@ -2036,6 +2095,10 @@ save: [action, icon, reason]
 submit: [action, icon, reason]
 
 cookies: [action, icon, reason]
+
+go_to: [action, url, icon (-1 if not needed)]
+
+previous_page: [action]
 
 
 ACTIONS
@@ -2174,6 +2237,7 @@ User Profile: {state["user_profile"]}
         context = state.get("context")
         page_count = len(context.pages)
         state = action_process(ai_answers=ai_answers, boxes_details=boxes_details, state=state, full_page_width=full_page_width, full_page_height=full_page_height, page_count=page_count)
+        # state = refresh_application_emails_process(state=state)
         state, decision, all_reasons, previous_encoded_bytes = review_answer_question_process(state=state, all_text=all_text, all_reasons=all_reasons, previous_encoded_bytes=previous_encoded_bytes)
         if len(all_text) > 3:
             del all_text[-1]
@@ -2198,6 +2262,7 @@ User Profile: {state["user_profile"]}
 
 def review_answer_question_process(state: ApplicationState, all_text: list[str], all_reasons: list[str], previous_encoded_bytes: str):
     time.sleep(4.5)
+    # state = refresh_application_emails_process(state=state)
     page = state["current_page"]["page"]
     encoded_bytes, full_page_width, full_page_height = screenshot_process(state=state, viewport=True)
     do_not_use, boxes_details, full_page_width, full_page_height = omniparser_process(encoded_bytes=encoded_bytes, state=state)
@@ -2206,6 +2271,7 @@ def review_answer_question_process(state: ApplicationState, all_text: list[str],
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
     image.show()
+    user_emails = state["user_profile"]["user_emails"] or []
 
     if len(previous_encoded_bytes) > 1:
         # ── Crop Previous Image ────────────────────────
@@ -2255,7 +2321,7 @@ If we have a email from the current job application that indicates we have compl
 Make sure we only complete if we have the completition from the company from the company OR if the image/text indicates that the job application is completed.
 
 
-User's Emails: {state["user_emails"]}
+User's Emails: {user_emails}
 
 Ex 1:
 {{decision: same_form, action: click, icon: 12, reason: your reason}}
@@ -2322,6 +2388,7 @@ Ex 4:
         state["signup_action"] = "exit"
 
     all_reasons.append(reason)
+    # state = refresh_application_emails_process(state=state)
     return state, decision, all_reasons, previous_encoded_bytes
 
 def action_process(ai_answers: list[list], boxes_details: list[dict], state: ApplicationState, full_page_width: int, full_page_height: int, process=None, page_count=None):
@@ -2356,7 +2423,9 @@ def action_process(ai_answers: list[list], boxes_details: list[dict], state: App
             "save": 11,
             "click_and_view": 12,
             "add_more": 13,
-            "submit": 14
+            "go_to": 14,
+            "submit": 15,
+            "previous_page": 16
         }.get(x[0].lower(), 999))
     else:
         ai_answers.sort(key=lambda x: {
@@ -2374,7 +2443,9 @@ def action_process(ai_answers: list[list], boxes_details: list[dict], state: App
             "click_and_view": 12,
             "add_more": 13,
             "verification": 14,
-            "submit": 15
+            "go_to": 15,
+            "submit": 16,
+            "previous_page": 17
         }.get(x[0].lower(), 999))
 
     click_and_view_count = 0
@@ -3154,11 +3225,12 @@ The current question isn't on the screen, there is no exit icon, so we are click
 def execute_action(current_answer: list, current_box: dict, full_page_width: int, full_page_height: int, page_count: int, state: ApplicationState, process=None, click_and_view_count=None, ai_answers=None):
     page = state["current_page"]["page"]
     context = state.get("context")
+    page_count = len(context.pages)
     action = current_answer[0] if len(current_answer ) > 0 else None
     print(f"current answer: {current_answer}")
     if not action or action == "skip":
         return state
-    if action != "arrow":
+    if action not in ("arrow", "go_to", "previous_page"):
         icon = current_answer[1] if len(current_answer ) > 1 else None
         if icon is None or not isinstance(icon, int):
             return state
@@ -3173,6 +3245,70 @@ def execute_action(current_answer: list, current_box: dict, full_page_width: int
         if not complete:
             state["verification_action"] = "exit"
             state["leaving_reason"] = "We are not able to complete the verification process"
+
+    elif action == "go_to":
+        print("Going through go_to action")
+
+        url = current_answer[1] if len(current_answer) > 1 else None
+        icon = current_answer[2] if len(current_answer) > 2 else -1
+
+        if not isinstance(url, str):
+            return state
+
+        parsed_url = urlparse(url)
+        if parsed_url.scheme not in ("http", "https") or not parsed_url.hostname:
+            return state
+
+        if not isinstance(icon, int) or icon < -1:
+            return state
+
+        if icon >= 0:
+            coordinates = current_box.get("bbox") if current_box else None
+            if not coordinates:
+                return state
+            page_x, page_y = coordinates_process(
+                coordinates=coordinates,
+                full_page_width=full_page_width,
+                full_page_height=full_page_height
+            )
+            page.mouse.click(page_x, page_y)
+            time.sleep(0.5)
+
+        new_page = context.new_page()
+        try:
+            new_page.goto(url, wait_until="domcontentloaded")
+            new_page.bring_to_front()
+            state["current_page"] = {
+                "page": new_page,
+                "url": new_page.url
+            }
+            page_count = len(context.pages)
+            print(f"New page count: {page_count}")
+        except Exception as e:
+            print(f"Error during go_to action: {type(e).__name__}")
+            new_page.close()
+        time.sleep(2)
+        return state
+
+    elif action == "previous_page":
+        print("Going through previous_page action")
+        all_pages = context.pages
+
+        if page not in all_pages:
+            return state
+
+        current_index = all_pages.index(page)
+        if current_index > 0:
+            previous_page = all_pages[current_index - 1]
+            previous_page.bring_to_front()
+            state["current_page"] = {
+                "page": previous_page,
+                "url": previous_page.url
+            }
+            page_count = len(context.pages)
+            print(f"Page count: {page_count}")
+
+        return state
 
     elif action == "fill":
         action_text = current_answer[2] if len(current_answer ) > 2 else None
@@ -18050,7 +18186,7 @@ def load_user(state: ApplicationState):
             "last_name": user.last_name,
             "middle_name": user.middle_name,
             "preferred_name": user.preferred_name,
-            "email": user.email,
+            "email": user.application_email,
             "password": "Bprivers1!",
             "phone_number": user.phone_number,
             "over_18": user.over_18,
@@ -18136,6 +18272,9 @@ def load_user(state: ApplicationState):
 
             # ── Job Application Information ──────────
             "job_source": "If asked how the job was found, prefer Other, Job Board, Website, or the closest equivalent that accurately describes the source.",
+            "company_name": state.get("company_name"),
+            "company_position": state.get("company_position"),
+            "user_emails": [{"sender":"security@northstarsoftware.example","subject":"Verify your email address","body_text":"Your one-time verification code is 829104. Enter this code to continue your registration. This code expires in 10 minutes.","links":[],"attachments":[]},{"sender":"no-reply@acmetechnologies.example","subject":"Confirm your email address","body_text":"Thank you for your interest in the Software Engineer Intern position.\n\nPlease confirm your email address by visiting the following link:\n\nhttps://testing-kohl-psi.vercel.app/verification_link.html?verify=acme583291\n\nOnce your email address has been verified, return to your application to continue.","links":["https://testing-kohl-psi.vercel.app/verification_link.html?verify=acme583291"],"attachments":[]},{"sender":"recruiting@vertexsystems.example","subject":"Application received","body_text":"Thank you for submitting your application for the Software Engineer Intern position. Our recruiting team will contact you if selected for an interview.","links":[],"attachments":[]},{"sender":"no-reply@cloudpoint.example","subject":"Your email verification code","body_text":"To verify your email address and continue your application, enter the following six-digit code: 619382. This code expires in 15 minutes.","links":[],"attachments":[]},{"sender":"accounts@talentbridge.example","subject":"Confirm your candidate account","body_text":"Your verification code is 305927. If you did not request this code, please disregard this message.","links":[],"attachments":[]}],
             "has_account": False
         }
 
@@ -18189,6 +18328,7 @@ mapping = graph.compile()
 
 def complete_application(user_id: str, url: str, company_name: str, company_position: str):
     with Stealth().use_sync(sync_playwright()) as p:
+        application_start_time = datetime.now(timezone.utc)
         browser = p.chromium.launch(channel="chrome", headless=False, ignore_default_args=["--enable-automation"], args=["--disable-blink-features=AutomationControlled"])
         context = browser.new_context()
 
@@ -18272,7 +18412,7 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
         }
         time.sleep(25)
         pyautogui.moveTo(0, 0)
-        final_state = mapping.invoke({"user_id": user_id, "url": url, "company_name": company_name, "company_position": company_position, "current_page": current_page, "token_usage": token_usage, "browser": browser, "context": context, "wait_tracker": 0, "total_ai_calls": 0, "total_omniparser_calls": 0, "click_and_view_questions": [], "user_emails": ""})
+        final_state = mapping.invoke({"user_id": user_id, "url": url, "company_name": company_name, "company_position": company_position, "current_page": current_page, "token_usage": token_usage, "browser": browser, "context": context, "wait_tracker": 0, "total_ai_calls": 0, "total_omniparser_calls": 0, "click_and_view_questions": [], "application_start_time": application_start_time})
         print(f"final_state: {final_state}")
         print(f"Final Cost: {final_state.get("token_usage")}")
         leaving_reason = final_state.get("leaving_reason")
@@ -18280,7 +18420,8 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
         browser.close()
 
 user_id = "b9da5d57-e4a2-4fb7-be10-450d9bf74f9b"
-user_id = "6d0da6b5-2be5-4025-a03c-7c3ff160bdf2"
+# user_id = "6d0da6b5-2be5-4025-a03c-7c3ff160bdf2"
+
 url = "https://testing-kohl-psi.vercel.app/"
 company_name = "Acme Technologies"
 company_position = "Software Engineer"

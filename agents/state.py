@@ -17,6 +17,7 @@
 
 from typing import TypedDict, Literal, Annotated
 from pydantic import BaseModel
+from datetime import datetime, timezone
 from langgraph.graph.message import add_messages
 from langchain_core.messages import AnyMessage, SystemMessage, AIMessage, HumanMessage, ToolMessage
 from playwright.sync_api import Locator
@@ -467,12 +468,18 @@ class UserProfile(TypedDict):
     # ── Job Application Information ────────────────
     job_source: str
     has_account: bool
+    company_name: str | None
+    company_position: str | None
+
+    # ── User Emails ────────────────
+    user_emails: list[dict] | None
 
 class ApplicationState(TypedDict):
 
     # ── User Profile ───────────────────────────────
     user_id: str
     user_profile: UserProfile
+    application_start_time: datetime
 
     # ── Job Info ───────────────────────────────────
     url: str
@@ -576,7 +583,6 @@ class ApplicationState(TypedDict):
     temporary_click_and_view_elements: list[dict]
 
     # ── Messages ───────────────────────────────────
-    user_emails: str | None
     company_name: str | None
     company_position: str | None
     messages: Annotated[list[AnyMessage], add_messages]
