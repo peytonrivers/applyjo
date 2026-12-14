@@ -1566,7 +1566,7 @@ def decide_page(state: ApplicationState):
 
     Check if you can apply for one singular job, just because there is multiple jobs doesn't mean we have to exit. (Always see if there is a singular apply for the job)
 
-    1. forms - If it is not wait or complete choose forms.
+    1. forms - If it is not wait or complete choose forms also if it is a verification choose forms.
     2. wait - if the page is blank with pertty much no text.
     3. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank , (this should almost never be used)."
     4. complete - If the application is the complete and fully submitted please mark this as complete so we can tell the user that his application is fully submitted.
@@ -2423,8 +2423,8 @@ def action_process(ai_answers: list[list], boxes_details: list[dict], state: App
             "save": 11,
             "click_and_view": 12,
             "add_more": 13,
-            "go_to": 14,
-            "submit": 15,
+            "submit": 14,
+            "go_to": 15,
             "previous_page": 16
         }.get(x[0].lower(), 999))
     else:
@@ -2443,8 +2443,8 @@ def action_process(ai_answers: list[list], boxes_details: list[dict], state: App
             "click_and_view": 12,
             "add_more": 13,
             "verification": 14,
-            "go_to": 15,
-            "submit": 16,
+            "submit": 15,
+            "go_to": 16,
             "previous_page": 17
         }.get(x[0].lower(), 999))
 
