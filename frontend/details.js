@@ -657,7 +657,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (response.ok) {
 
-        window.location.href = "complete.html";
+        window.location.href = "emails.html";
 
       } else {
         const errorText = await response.text();
