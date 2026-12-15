@@ -765,7 +765,15 @@ body.email-open {
     }
 
     #messageHtml {
-        min-height: 200px;
+        display: block;
+        flex: 1;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 250px;
+        margin: 0;
+        border: 0;
+        background: white;
     }
 
 }

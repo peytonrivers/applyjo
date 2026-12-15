@@ -47,9 +47,7 @@
     );
 
     if (!response || !response.ok) {
-
       throw new Error("Request failed");
-
     }
 
     return response.json();
@@ -77,9 +75,7 @@
     const now = new Date();
 
     if (Number.isNaN(date.getTime())) {
-
       return "";
-
     }
 
     const yesterday = new Date(now);
@@ -87,7 +83,7 @@
     yesterday.setDate(yesterday.getDate() - 1);
 
 
-    // ── Today ─────────────────────────────────────
+    // Today
 
     if (date.toDateString() === now.toDateString()) {
 
@@ -100,18 +96,16 @@
     }
 
 
-    // ── Yesterday ─────────────────────────────────
+    // Yesterday
 
-    if (
-      date.toDateString() === yesterday.toDateString()
-    ) {
+    if (date.toDateString() === yesterday.toDateString()) {
 
       return "Yesterday";
 
     }
 
 
-    // ── Current Calendar Year ─────────────────────
+    // Current calendar year
 
     if (date.getFullYear() === now.getFullYear()) {
 
@@ -123,7 +117,7 @@
     }
 
 
-    // ── Previous Calendar Years ───────────────────
+    // Previous calendar years
 
     return date.toLocaleDateString("en-US", {
       month: "numeric",
@@ -145,9 +139,7 @@
     const date = new Date(value);
 
     if (Number.isNaN(date.getTime())) {
-
       return "";
-
     }
 
     return date.toLocaleString("en-US", {
@@ -164,9 +156,6 @@
 
   /* ============================================================
      CREATE HTML ELEMENT
-
-     Uses textContent instead of innerHTML to prevent
-     malicious email content from executing.
      ============================================================ */
 
   function element(tag, cls, text) {
@@ -176,9 +165,7 @@
     el.className = cls;
 
     if (text !== undefined) {
-
       el.textContent = text;
-
     }
 
     return el;
@@ -187,9 +174,168 @@
 
 
   /* ============================================================
+     RESPONSIVE HTML EMAIL RENDERING
+
+     Resizes the displayed email based on the available
+     screen width without modifying original.eml.
+
+     Maintains iframe sandbox and security restrictions.
+     ============================================================ */
+
+  function responsiveEmailHTML(safeHTML) {
+
+    return `
+      <!DOCTYPE html>
+      <html lang="en">
+
+      <head>
+
+        <meta charset="UTF-8">
+
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1.0"
+        >
+
+        <meta
+          http-equiv="Content-Security-Policy"
+          content="
+            default-src 'none';
+            style-src 'unsafe-inline';
+            img-src data:;
+            base-uri 'none';
+            form-action 'none';
+          "
+        >
+
+        <style>
+
+          * {
+            box-sizing: border-box;
+          }
+
+          html,
+          body {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+
+          body {
+            overflow-wrap: anywhere;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+          }
+
+          img,
+          video {
+            max-width: 100% !important;
+            height: auto !important;
+          }
+
+          table {
+            max-width: 100% !important;
+            min-width: 0 !important;
+          }
+
+          td,
+          th,
+          div,
+          section,
+          p {
+            max-width: 100% !important;
+            min-width: 0 !important;
+            overflow-wrap: anywhere !important;
+          }
+
+          pre {
+            max-width: 100% !important;
+            white-space: pre-wrap !important;
+            overflow-wrap: anywhere !important;
+          }
+
+          a {
+            overflow-wrap: anywhere !important;
+          }
+
+
+          /* ================================================
+             MOBILE EMAIL FORMATTING
+             ================================================ */
+
+          @media (max-width: 600px) {
+
+            html,
+            body {
+              width: 100% !important;
+              max-width: 100% !important;
+              min-width: 0 !important;
+            }
+
+            table {
+              width: 100% !important;
+              max-width: 100% !important;
+              min-width: 0 !important;
+              table-layout: fixed !important;
+            }
+
+            td,
+            th {
+              max-width: 100% !important;
+              min-width: 0 !important;
+              white-space: normal !important;
+              overflow-wrap: anywhere !important;
+            }
+
+            div,
+            section,
+            article,
+            p {
+              max-width: 100% !important;
+              min-width: 0 !important;
+            }
+
+            a,
+            span,
+            p {
+              overflow-wrap: anywhere !important;
+              word-break: break-word !important;
+            }
+
+            img {
+              max-width: 100% !important;
+              height: auto !important;
+            }
+
+            pre {
+              white-space: pre-wrap !important;
+              overflow-wrap: anywhere !important;
+            }
+
+          }
+
+        </style>
+
+      </head>
+
+      <body>
+
+        ${safeHTML}
+
+      </body>
+
+      </html>
+    `;
+
+  }
+
+
+  /* ============================================================
      RENDER INDIVIDUAL EMAIL ROW
 
-     Displays only:
+     Displays:
        - Unread indicator
        - Email subject
        - Email content preview
@@ -210,21 +356,21 @@
     row.dataset.id = email.email_id;
 
 
-    // ── Unread Indicator ──────────────────────────
+    // Unread indicator
 
     const dot = element("span", "dot");
 
     dot.setAttribute("aria-hidden", "true");
 
 
-    // ── Email Content Container ───────────────────
+    // Email content container
 
     const copy = element("span", "email-copy");
 
     const top = element("span", "email-top");
 
 
-    // ── Subject and Timestamp ─────────────────────
+    // Subject and timestamp
 
     top.append(
 
@@ -243,7 +389,7 @@
     );
 
 
-    // ── Email Content Preview ─────────────────────
+    // Email content preview
 
     copy.append(
 
@@ -258,12 +404,12 @@
     );
 
 
-    // ── Assemble Email Row ────────────────────────
+    // Assemble email row
 
     row.append(dot, copy);
 
 
-    // ── Open Full Email When Clicked ──────────────
+    // Open full email when clicked
 
     row.addEventListener("click", () => {
 
@@ -298,7 +444,7 @@
     retry.hidden = true;
 
 
-    // ── Build Query Parameters ────────────────────
+    // Build query parameters
 
     const params = new URLSearchParams({
 
@@ -313,7 +459,7 @@
     });
 
 
-    // ── Include Pagination Cursor ─────────────────
+    // Include pagination cursor
 
     if (cursor) {
 
@@ -332,7 +478,7 @@
 
     try {
 
-      // ── Retrieve Emails From FastAPI ─────────────
+      // Retrieve emails from FastAPI
 
       const data = await request(
         `/emails?${params}`,
@@ -342,12 +488,12 @@
       );
 
 
-      // ── Ignore Outdated Requests ─────────────────
+      // Ignore outdated requests
 
       if (current !== generation) return;
 
 
-      // ── Render New Emails ────────────────────────
+      // Render new emails
 
       for (const email of data.items) {
 
@@ -362,14 +508,14 @@
       }
 
 
-      // ── Update Pagination Cursor ─────────────────
+      // Update pagination cursor
 
       cursor = data.next_cursor;
 
       more = Boolean(cursor);
 
 
-      // ── Update Loading Status ────────────────────
+      // Update loading status
 
       status.textContent = !seen.size
 
@@ -409,7 +555,7 @@
         loading = false;
 
 
-        // ── Continue Loading If Screen Is Not Full ──
+        // Continue loading if screen is not full
 
         if (
           more &&
@@ -431,8 +577,6 @@
 
   /* ============================================================
      RESET EMAIL INBOX
-
-     Resets pagination when search terms or filters change.
      ============================================================ */
 
   function reset() {
@@ -483,14 +627,14 @@
     );
 
 
-    // ── Update Local Email State ──────────────────
+    // Update local email state
 
     email.is_read = value;
 
     row.classList.toggle("unread", !value);
 
 
-    // ── Remove Read Emails From Unread Tab ─────────
+    // Remove read emails from unread tab
 
     if (unread && value) {
 
@@ -506,6 +650,8 @@
 
      Retrieves the original email from Supabase Storage
      through FastAPI only when the user opens the email.
+
+     HTML content is rendered responsively.
      ============================================================ */
 
   async function openEmail(email, row) {
@@ -518,19 +664,19 @@
     };
 
 
-    // ── Display Email Subject ─────────────────────
+    // Display email subject
 
     get("messageSubject").textContent =
       email.subject || "(No subject)";
 
 
-    // ── Display Full Local Date and Time ───────────
+    // Display full local date and time
 
     get("messageDate").textContent =
       fullDateLabel(email.received_at);
 
 
-    // ── Reset Previous Email Content ──────────────
+    // Reset previous email content
 
     get("messageText").textContent = "";
 
@@ -544,7 +690,7 @@
       "Loading message…";
 
 
-    // ── Open Full-Screen Email Viewer ──────────────
+    // Open full-screen email viewer
 
     dialog.showModal();
 
@@ -555,44 +701,36 @@
 
     try {
 
-      // ── Retrieve Full Email ──────────────────────
+      // Retrieve full email
 
       const data = await request(
         `/emails/${encodeURIComponent(email.email_id)}`
       );
 
 
-      // ── Ignore Outdated Email Requests ────────────
+      // Ignore outdated email requests
 
       if (token !== detailGeneration) return;
 
 
-      // ── Display Sanitized HTML Email ──────────────
+      /* ======================================================
+         DISPLAY RESPONSIVE HTML EMAIL
+         ====================================================== */
 
       if (data.safe_body_html) {
 
         const frame = get("messageHtml");
 
-        frame.srcdoc = `
-          <meta
-            http-equiv="Content-Security-Policy"
-            content="
-              default-src 'none';
-              style-src 'unsafe-inline';
-              img-src data:;
-              base-uri 'none';
-              form-action 'none';
-            "
-          >
-          ${data.safe_body_html}
-        `;
+        frame.srcdoc = responsiveEmailHTML(
+          data.safe_body_html
+        );
 
         frame.hidden = false;
 
 
       } else {
 
-        // ── Plain-Text Email Fallback ───────────────
+        // Plain-text email fallback
 
         get("messageText").textContent =
           data.body_text ||
@@ -601,12 +739,12 @@
       }
 
 
-      // ── Clear Loading Status ─────────────────────
+      // Clear loading status
 
       get("messageStatus").textContent = "";
 
 
-      // ── Automatically Mark Email as Read ─────────
+      // Automatically mark email as read
 
       if (!email.is_read) {
 
@@ -615,7 +753,7 @@
       }
 
 
-      // ── Display Mark Unread Button ───────────────
+      // Display mark unread button
 
       if (token === detailGeneration) {
 
@@ -653,24 +791,24 @@
 
   dialog.addEventListener("close", () => {
 
-    // ── Restore Inbox Scrolling ───────────────────
+    // Restore inbox scrolling
 
     document.body.classList.remove("email-open");
 
 
-    // ── Invalidate Previous Email Requests ─────────
+    // Invalidate previous email requests
 
     detailGeneration++;
 
     opened = null;
 
 
-    // ── Clear Email HTML ──────────────────────────
+    // Clear email HTML
 
     get("messageHtml").removeAttribute("srcdoc");
 
 
-    // ── Refresh Empty Unread Inbox ────────────────
+    // Refresh empty unread inbox
 
     if (unread && !list.children.length) {
 
@@ -698,12 +836,12 @@
 
     try {
 
-      // ── Update Read Status in Supabase ────────────
+      // Update read status in Supabase
 
       await setRead(email, row, false);
 
 
-      // ── Return to Inbox ──────────────────────────
+      // Return to inbox
 
       if (token === detailGeneration) {
 
@@ -712,7 +850,7 @@
       }
 
 
-      // ── Refresh Unread Emails ─────────────────────
+      // Refresh unread emails
 
       if (unread) {
 
@@ -753,7 +891,7 @@
       unread = button.dataset.unread === "true";
 
 
-      // ── Update Active Tab ────────────────────────
+      // Update active tab
 
       document.querySelectorAll("[data-unread]").forEach(b => {
 
@@ -770,7 +908,7 @@
       });
 
 
-      // ── Reload Emails ────────────────────────────
+      // Reload emails
 
       reset();
 
@@ -783,8 +921,6 @@
      EMAIL SEARCH
 
      Waits 300 milliseconds after the user stops typing.
-     FastAPI performs case-insensitive searching across
-     the sender, subject and email body.
      ============================================================ */
 
   get("searchEmail").addEventListener("input", () => {
@@ -864,9 +1000,6 @@
 
   /* ============================================================
      RETRIEVE USER ACCOUNT INFORMATION
-
-     Displays the user's ApplyJo email address and their
-     first and last name initials.
      ============================================================ */
 
   request("/emails/account")
