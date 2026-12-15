@@ -1,6 +1,7 @@
 
 /* ============================================================
    APPLYJO EMAIL SYSTEM
+   Uses API_URL and apiFetch from style.js
    ============================================================ */
 
 (() => {
@@ -36,7 +37,6 @@
 
   /* ============================================================
      API REQUESTS
-     Uses existing API_URL and apiFetch from style.js
      ============================================================ */
 
   const request = async (path, options = {}) => {
@@ -59,58 +59,105 @@
 
   /* ============================================================
      EMAIL DATE FORMATTING
+
+     Automatically converts UTC timestamps into the user's
+     local timezone.
+
+     Today:         10:42 PM
+     Yesterday:     Yesterday
+     Current year:  May 26
+     Previous year: 11/28/25
      ============================================================ */
 
   function dateLabel(value) {
 
+    if (!value) return "";
+
     const date = new Date(value);
     const now = new Date();
-    const yesterday = new Date();
 
-    yesterday.setDate(now.getDate() - 1);
+    if (Number.isNaN(date.getTime())) {
 
-    // Emails received today
+      return "";
+
+    }
+
+    const yesterday = new Date(now);
+
+    yesterday.setDate(yesterday.getDate() - 1);
+
+
+    // ── Today ─────────────────────────────────────
 
     if (date.toDateString() === now.toDateString()) {
 
-      return date.toLocaleTimeString([], {
+      return date.toLocaleTimeString("en-US", {
         hour: "numeric",
-        minute: "2-digit"
+        minute: "2-digit",
+        hour12: true
       });
 
     }
 
-    // Emails received yesterday
 
-    if (date.toDateString() === yesterday.toDateString()) {
+    // ── Yesterday ─────────────────────────────────
+
+    if (
+      date.toDateString() === yesterday.toDateString()
+    ) {
 
       return "Yesterday";
 
     }
 
-    // Older emails
 
-    return date.toLocaleDateString([], {
-      month: "short",
+    // ── Current Calendar Year ─────────────────────
+
+    if (date.getFullYear() === now.getFullYear()) {
+
+      return date.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric"
+      });
+
+    }
+
+
+    // ── Previous Calendar Years ───────────────────
+
+    return date.toLocaleDateString("en-US", {
+      month: "numeric",
       day: "numeric",
-      ...(date.getFullYear() !== now.getFullYear()
-        ? { year: "numeric" }
-        : {})
+      year: "2-digit"
     });
 
   }
 
 
   /* ============================================================
-     SENDER NAME FORMATTING
+     FULL EMAIL DATE FORMATTING
      ============================================================ */
 
-  function senderName(sender) {
+  function fullDateLabel(value) {
 
-    return sender
-      .split("<")[0]
-      .trim()
-      .replace(/^"|"$/g, "") || sender;
+    if (!value) return "";
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+
+      return "";
+
+    }
+
+    return date.toLocaleString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    });
 
   }
 
@@ -118,8 +165,8 @@
   /* ============================================================
      CREATE HTML ELEMENT
 
-     Uses textContent instead of innerHTML to prevent malicious
-     email content from being executed inside ApplyJo.
+     Uses textContent instead of innerHTML to prevent
+     malicious email content from executing.
      ============================================================ */
 
   function element(tag, cls, text) {
@@ -141,6 +188,14 @@
 
   /* ============================================================
      RENDER INDIVIDUAL EMAIL ROW
+
+     Displays only:
+       - Unread indicator
+       - Email subject
+       - Email content preview
+       - Local date/time
+
+     Sender addresses and company initials are not displayed.
      ============================================================ */
 
   function render(email) {
@@ -151,40 +206,32 @@
     );
 
     row.type = "button";
+
     row.dataset.id = email.email_id;
 
-    const name = senderName(email.sender);
 
-
-    // Unread indicator
+    // ── Unread Indicator ──────────────────────────
 
     const dot = element("span", "dot");
 
     dot.setAttribute("aria-hidden", "true");
 
 
-    // Sender icon
-
-    const icon = element(
-      "span",
-      "sender-icon",
-      name.slice(0, 1).toUpperCase()
-    );
-
-    icon.setAttribute("aria-hidden", "true");
-
-
-    // Email information
+    // ── Email Content Container ───────────────────
 
     const copy = element("span", "email-copy");
+
     const top = element("span", "email-top");
+
+
+    // ── Subject and Timestamp ─────────────────────
 
     top.append(
 
       element(
         "span",
-        "sender",
-        name
+        "subject",
+        email.subject || "(No subject)"
       ),
 
       element(
@@ -195,15 +242,12 @@
 
     );
 
+
+    // ── Email Content Preview ─────────────────────
+
     copy.append(
 
       top,
-
-      element(
-        "span",
-        "subject",
-        email.subject || "(No subject)"
-      ),
 
       element(
         "span",
@@ -213,10 +257,13 @@
 
     );
 
-    row.append(dot, icon, copy);
+
+    // ── Assemble Email Row ────────────────────────
+
+    row.append(dot, copy);
 
 
-    // Open the full email when selected
+    // ── Open Full Email When Clicked ──────────────
 
     row.addEventListener("click", () => {
 
@@ -232,14 +279,11 @@
   /* ============================================================
      LAZY LOAD EMAILS
 
-     Retrieves 20 emails at a time.
-
-     Pagination uses received_at and email_id instead of OFFSET.
+     Retrieves 20 emails at a time using cursor-based
+     pagination.
      ============================================================ */
 
   async function loadEmails() {
-
-    // Prevent duplicate or unnecessary requests
 
     if (loading || !more || failed) return;
 
@@ -254,9 +298,7 @@
     retry.hidden = true;
 
 
-    /* ==========================================================
-       BUILD QUERY PARAMETERS
-       ========================================================== */
+    // ── Build Query Parameters ────────────────────
 
     const params = new URLSearchParams({
 
@@ -271,7 +313,7 @@
     });
 
 
-    // Retrieve emails older than the previous batch
+    // ── Include Pagination Cursor ─────────────────
 
     if (cursor) {
 
@@ -288,11 +330,9 @@
     }
 
 
-    /* ==========================================================
-       REQUEST EMAILS FROM FASTAPI
-       ========================================================== */
-
     try {
+
+      // ── Retrieve Emails From FastAPI ─────────────
 
       const data = await request(
         `/emails?${params}`,
@@ -302,12 +342,12 @@
       );
 
 
-      // Ignore outdated requests after a search or filter change
+      // ── Ignore Outdated Requests ─────────────────
 
       if (current !== generation) return;
 
 
-      // Render emails that have not already been displayed
+      // ── Render New Emails ────────────────────────
 
       for (const email of data.items) {
 
@@ -322,14 +362,14 @@
       }
 
 
-      // Store cursor for the next batch
+      // ── Update Pagination Cursor ─────────────────
 
       cursor = data.next_cursor;
 
       more = Boolean(cursor);
 
 
-      // Update loading status
+      // ── Update Loading Status ────────────────────
 
       status.textContent = !seen.size
 
@@ -369,8 +409,7 @@
         loading = false;
 
 
-        // Continue loading if the inbox does not yet fill
-        // the available screen space.
+        // ── Continue Loading If Screen Is Not Full ──
 
         if (
           more &&
@@ -393,7 +432,7 @@
   /* ============================================================
      RESET EMAIL INBOX
 
-     Called when the user changes their search or filters.
+     Resets pagination when search terms or filters change.
      ============================================================ */
 
   function reset() {
@@ -444,24 +483,18 @@
     );
 
 
-    // Update local email information
+    // ── Update Local Email State ──────────────────
 
     email.is_read = value;
 
     row.classList.toggle("unread", !value);
 
 
-    // Remove read emails from the Unread tab
+    // ── Remove Read Emails From Unread Tab ─────────
 
     if (unread && value) {
 
       row.remove();
-
-      if (!list.children.length) {
-
-        reset();
-
-      }
 
     }
 
@@ -469,10 +502,10 @@
 
 
   /* ============================================================
-     OPEN INDIVIDUAL EMAIL
+     OPEN FULL-SCREEN EMAIL
 
-     Full email content is only retrieved when the user
-     selects an email.
+     Retrieves the original email from Supabase Storage
+     through FastAPI only when the user opens the email.
      ============================================================ */
 
   async function openEmail(email, row) {
@@ -485,18 +518,19 @@
     };
 
 
-    /* ==========================================================
-       DISPLAY EMAIL INFORMATION
-       ========================================================== */
+    // ── Display Email Subject ─────────────────────
 
     get("messageSubject").textContent =
       email.subject || "(No subject)";
 
-    get("messageSender").textContent =
-      email.sender;
+
+    // ── Display Full Local Date and Time ───────────
 
     get("messageDate").textContent =
-      new Date(email.received_at).toLocaleString();
+      fullDateLabel(email.received_at);
+
+
+    // ── Reset Previous Email Content ──────────────
 
     get("messageText").textContent = "";
 
@@ -509,32 +543,31 @@
     get("messageStatus").textContent =
       "Loading message…";
 
+
+    // ── Open Full-Screen Email Viewer ──────────────
+
     dialog.showModal();
 
+    document.body.classList.add("email-open");
 
-    /* ==========================================================
-       RETRIEVE FULL EMAIL
-       ========================================================== */
+    get("messageContent").scrollTop = 0;
+
 
     try {
+
+      // ── Retrieve Full Email ──────────────────────
 
       const data = await request(
         `/emails/${encodeURIComponent(email.email_id)}`
       );
 
 
-      // Ignore responses for previously opened emails
+      // ── Ignore Outdated Email Requests ────────────
 
       if (token !== detailGeneration) return;
 
 
-      /* ========================================================
-         DISPLAY HTML EMAIL
-
-         FastAPI must sanitize the HTML before returning it.
-
-         External resources, scripts and forms are blocked.
-         ======================================================== */
+      // ── Display Sanitized HTML Email ──────────────
 
       if (data.safe_body_html) {
 
@@ -559,7 +592,7 @@
 
       } else {
 
-        // Plain-text fallback
+        // ── Plain-Text Email Fallback ───────────────
 
         get("messageText").textContent =
           data.body_text ||
@@ -567,18 +600,22 @@
 
       }
 
+
+      // ── Clear Loading Status ─────────────────────
+
       get("messageStatus").textContent = "";
 
 
-      /* ========================================================
-         MARK EMAIL AS READ
-         ======================================================== */
+      // ── Automatically Mark Email as Read ─────────
 
       if (!email.is_read) {
 
         await setRead(email, row, true);
 
       }
+
+
+      // ── Display Mark Unread Button ───────────────
 
       if (token === detailGeneration) {
 
@@ -604,7 +641,7 @@
 
 
   /* ============================================================
-     CLOSE EMAIL VIEWER
+     RETURN TO EMAIL INBOX
      ============================================================ */
 
   get("closeMessage").onclick = () => {
@@ -616,11 +653,30 @@
 
   dialog.addEventListener("close", () => {
 
+    // ── Restore Inbox Scrolling ───────────────────
+
+    document.body.classList.remove("email-open");
+
+
+    // ── Invalidate Previous Email Requests ─────────
+
     detailGeneration++;
 
     opened = null;
 
+
+    // ── Clear Email HTML ──────────────────────────
+
     get("messageHtml").removeAttribute("srcdoc");
+
+
+    // ── Refresh Empty Unread Inbox ────────────────
+
+    if (unread && !list.children.length) {
+
+      reset();
+
+    }
 
   });
 
@@ -639,9 +695,15 @@
 
     get("markUnread").disabled = true;
 
+
     try {
 
+      // ── Update Read Status in Supabase ────────────
+
       await setRead(email, row, false);
+
+
+      // ── Return to Inbox ──────────────────────────
 
       if (token === detailGeneration) {
 
@@ -649,11 +711,15 @@
 
       }
 
+
+      // ── Refresh Unread Emails ─────────────────────
+
       if (unread) {
 
         reset();
 
       }
+
 
     } catch (error) {
 
@@ -665,6 +731,7 @@
           "Unable to update read status.";
 
       }
+
 
     } finally {
 
@@ -685,6 +752,9 @@
 
       unread = button.dataset.unread === "true";
 
+
+      // ── Update Active Tab ────────────────────────
+
       document.querySelectorAll("[data-unread]").forEach(b => {
 
         b.classList.toggle(
@@ -699,6 +769,9 @@
 
       });
 
+
+      // ── Reload Emails ────────────────────────────
+
       reset();
 
     };
@@ -709,8 +782,9 @@
   /* ============================================================
      EMAIL SEARCH
 
-     Wait 300 milliseconds after typing before sending
-     another request to FastAPI.
+     Waits 300 milliseconds after the user stops typing.
+     FastAPI performs case-insensitive searching across
+     the sender, subject and email body.
      ============================================================ */
 
   get("searchEmail").addEventListener("input", () => {
@@ -763,10 +837,8 @@
   /* ============================================================
      AUTOMATIC LAZY LOADING
 
-     Detect when the user approaches the bottom of the inbox.
-
-     Start retrieving the next batch 200 pixels before
-     the user reaches the bottom.
+     Retrieves the next batch of emails when the user
+     approaches within 200 pixels of the bottom.
      ============================================================ */
 
   const emailObserver = new IntersectionObserver(
@@ -792,6 +864,9 @@
 
   /* ============================================================
      RETRIEVE USER ACCOUNT INFORMATION
+
+     Displays the user's ApplyJo email address and their
+     first and last name initials.
      ============================================================ */
 
   request("/emails/account")
@@ -799,7 +874,7 @@
     .then(data => {
 
       get("emailAddress").textContent =
-        data.email_address;
+        data.email_address || "Address unavailable";
 
       get("initials").textContent =
         data.initials || "AJ";
@@ -815,6 +890,8 @@
 
       get("emailAddress").textContent =
         "Address unavailable";
+
+      get("copyEmail").disabled = true;
 
     });
 
@@ -833,7 +910,10 @@
 
       get("copyEmail").title = "Copied!";
 
+
     } catch (error) {
+
+      console.error("Clipboard error:", error);
 
       get("copyEmail").title = "Unable to copy";
 
