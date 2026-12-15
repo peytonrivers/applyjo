@@ -1109,6 +1109,14 @@ def screenshot_process(state: ApplicationState, viewport=False):
     print(f"viewport: {viewport}")
     print("----------------------------------------------")
 
+    # Restore our full-page viewport resizing process.
+    if viewport:
+
+        print("going through viewport------------------------------------------------------------------------------------------")
+
+        page_width_and_height_process(state=state)
+
+    # Capture the current viewport after any resizing.
     screenshot = reliable_screenshot(page)
 
     encoded_bytes = base64.b64encode(screenshot).decode("utf-8")
@@ -1119,7 +1127,7 @@ def screenshot_process(state: ApplicationState, viewport=False):
 
     image_width, image_height = image.size
 
-    # Get the actual browser viewport dimensions in CSS pixels.
+    # Retrieve the actual viewport dimensions in CSS pixels.
     geometry = page.evaluate("""() => ({
         width: window.innerWidth,
         height: window.innerHeight,
@@ -18227,9 +18235,9 @@ def load_user(state: ApplicationState):
             "country": user.country,
 
             # ── Professional Links ──────────────────
-            "linkedin_url": user.linkedin_url,
-            "github_url": user.github_url,
-            "portfolio_url": user.portfolio_url,
+            "linkedin_url": user.linkedin_url + " not for uploading only filling",
+            "github_url": user.github_url + " not for uploading only filling",
+            "portfolio_url": user.portfolio_url + " not for uploading only filling",
 
             # ── Work Experience ─────────────────────
             "work_experience": user.work_experience or [],

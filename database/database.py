@@ -2,9 +2,9 @@ import sqlalchemy
 from sqlalchemy import (
     create_engine, Column, Integer, String, Boolean,
     Text, DateTime, func, ForeignKey, Date,
-    Index, UniqueConstraint
+    Index, UniqueConstraint, CheckConstraint, text
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID, ARRAY, ENUM
 from sqlalchemy.orm import sessionmaker, declarative_base
 import uuid
 from uuid import uuid4
@@ -167,14 +167,114 @@ class RefreshToken(Base):
 
 class Jobs(Base):
     __tablename__ = "jobs"
-    id = Column(Integer, primary_key=True, nullable=False, index=True)
-    job_name = Column(String, nullable=False)
-    job_location = Column(String, nullable=False)
-    job_url = Column(String, nullable=False, unique=True)
-    industry = Column(String, nullable=False)
-    niche = Column(String, nullable=False)
-    is_active = Column(Boolean, nullable=False, default=True)
-    scraped_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    # ── Job Information ─────────────────────────────
+    job_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
+    company_name = Column(Text, nullable=False)
+    state = Column(Text, nullable=False)
+    company_position = Column(Text, nullable=False)
+    level = Column(Text, nullable=False)
+    url = Column(Text, nullable=False, unique=True)
+
+    # ── Job Classification ──────────────────────────
+    industry = Column(Text, nullable=False)
+    niches = Column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
+
+    # ── Application Performance ─────────────────────
+    consecutive_failed_attempts = Column(Integer, nullable=False, server_default="0")
+    total_failed_attempts = Column(Integer, nullable=False, server_default="0")
+    successful_applications = Column(Integer, nullable=False, server_default="0")
+
+    # ── Job Status ──────────────────────────────────
+    is_active = Column(Boolean, nullable=False, server_default="true")
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    deactivated_at = Column(DateTime(timezone=True), nullable=True)
+    deactivation_reason = Column(Text, nullable=True)
+
+    # ── Database Constraints ────────────────────────
+    __table_args__ = (
+        CheckConstraint("consecutive_failed_attempts >= 0"),
+        CheckConstraint("total_failed_attempts >= 0"),
+        CheckConstraint("successful_applications >= 0"),
+    )
+
+class UserJobs(Base):
+    __tablename__ = "user_jobs"
+
+    # ── User and Job Information ────────────────────
+    user_id = Column(String, ForeignKey("users.user_id"), primary_key=True, nullable=False)
+    job_id = Column(UUID(as_uuid=True), ForeignKey("jobs.job_id"), primary_key=True, nullable=False)
+
+    # ── Application Status ──────────────────────────
+    status = Column(ENUM("queued", "submitted", "rejected", name="application_status", create_type=True), nullable=False)
+    swiped_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    submitted_at = Column(DateTime(timezone=True), nullable=True)
+    rejection_reason = Column(Text, nullable=True)
+
+    # ── Application Attempts ────────────────────────
+    attempt_count = Column(Integer, nullable=False, server_default="0")
+    first_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=True, server_default=func.now())
+    last_error = Column(Text, nullable=True)
+
+    # ── Worker Assignment ───────────────────────────
+    worker_id = Column(Text, nullable=True)
+    claim_token = Column(UUID(as_uuid=True), nullable=True)
+    locked_until = Column(DateTime(timezone=True), nullable=True)
+
+    # ── Subscription Allowance ──────────────────────
+    allowance_id = Column(UUID(as_uuid=True), ForeignKey("user_application_allowances.allowance_id", name="fk_user_jobs_allowance"), nullable=True)
+    refund_allowance_id = Column(UUID(as_uuid=True), ForeignKey("user_application_allowances.allowance_id", name="fk_user_jobs_refund_allowance"), nullable=True)
+    swipe_refunded_at = Column(DateTime(timezone=True), nullable=True)
+
+    # ── Database Constraints ────────────────────────
+    __table_args__ = (
+        CheckConstraint("attempt_count BETWEEN 0 AND 3"),
+    )
+
+class Payments(Base):
+    __tablename__ = "payments"
+
+    # ── Payment Information ─────────────────────────
+    payment_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
+    subscription_id = Column(UUID(as_uuid=True), ForeignKey("user_subscriptions.subscription_id"), nullable=False, index=True)
+
+    # ── Payment Amount ──────────────────────────────
+    amount_cents = Column(Integer, nullable=False)
+    currency = Column(Text, nullable=False, server_default="usd")
+    refunded_amount_cents = Column(Integer, nullable=False, server_default="0")
+
+    # ── Payment Status ──────────────────────────────
+    status = Column(Text, nullable=False, server_default="pending")
+    failure_reason = Column(Text, nullable=True)
+
+    # ── Stripe Information ──────────────────────────
+    stripe_invoice_id = Column(Text, nullable=True, index=True)
+    stripe_payment_intent_id = Column(Text, nullable=True, unique=True)
+    stripe_charge_id = Column(Text, nullable=True, unique=True)
+
+    # ── Billing Period ──────────────────────────────
+    billing_period_start = Column(DateTime(timezone=True), nullable=True)
+    billing_period_end = Column(DateTime(timezone=True), nullable=True)
+
+    # ── Payment History ─────────────────────────────
+    paid_at = Column(DateTime(timezone=True), nullable=True)
+    refunded_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # ── Database Constraints ────────────────────────
+    __table_args__ = (
+        CheckConstraint("amount_cents >= 0"),
+        CheckConstraint("refunded_amount_cents >= 0"),
+        CheckConstraint("refunded_amount_cents <= amount_cents"),
+        CheckConstraint("billing_period_end > billing_period_start"),
+        CheckConstraint(
+            "status IN ('pending', 'succeeded', 'failed', "
+            "'canceled', 'refunded', 'partially_refunded')"
+        ),
+    )
 
 class ApplicationEmail(Base):
     __tablename__ = "application_email"
@@ -211,6 +311,98 @@ class ApplicationEmail(Base):
         ),
     )
     
+class SubscriptionPlans(Base):
+    __tablename__ = "subscription_plans"
+
+    # ── Plan Information ────────────────────────────
+    plan_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
+    plan_name = Column(Text, nullable=False, unique=True)
+
+    # ── Pricing and Billing ─────────────────────────
+    price_cents = Column(Integer, nullable=False)
+    currency = Column(Text, nullable=False, server_default="usd")
+    billing_interval = Column(Text, nullable=False, server_default="month")
+    stripe_price_id = Column(Text, nullable=True, unique=True)
+
+    # ── Application Allowance ───────────────────────
+    weekly_swipe_limit = Column(Integer, nullable=False)
+
+    # ── Plan Status ─────────────────────────────────
+    is_active = Column(Boolean, nullable=False, server_default="true")
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # ── Database Constraints ────────────────────────
+    __table_args__ = (
+        CheckConstraint("price_cents >= 0"),
+        CheckConstraint("weekly_swipe_limit > 0"),
+        CheckConstraint("billing_interval = 'month'"),
+    )
+
+class UserSubscriptions(Base):
+    __tablename__ = "user_subscriptions"
+
+    # ── Subscription Information ────────────────────
+    subscription_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
+    user_id = Column(String, ForeignKey("users.user_id"), nullable=False, index=True)
+    plan_id = Column(UUID(as_uuid=True), ForeignKey("subscription_plans.plan_id"), nullable=False)
+
+    # ── Subscription Status ─────────────────────────
+    status = Column(Text, nullable=False, server_default="incomplete")
+    cancel_at_period_end = Column(Boolean, nullable=False, server_default="false")
+
+    # ── Stripe Information ──────────────────────────
+    stripe_customer_id = Column(Text, nullable=True)
+    stripe_subscription_id = Column(Text, nullable=True, unique=True)
+
+    # ── Billing Period ──────────────────────────────
+    billing_period_start = Column(DateTime(timezone=True), nullable=True)
+    billing_period_end = Column(DateTime(timezone=True), nullable=True)
+
+    # ── Subscription History ────────────────────────
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    canceled_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # ── Database Constraints ────────────────────────
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('incomplete', 'incomplete_expired', "
+            "'trialing', 'active', 'past_due', 'canceled', "
+            "'unpaid', 'paused')"
+        ),
+        CheckConstraint("billing_period_end > billing_period_start"),
+    )
+
+class UserApplicationAllowances(Base):
+    __tablename__ = "user_application_allowances"
+
+    # ── Allowance Information ────────────────────────
+    allowance_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
+    subscription_id = Column(UUID(as_uuid=True), ForeignKey("user_subscriptions.subscription_id"), nullable=False)
+
+    # ── Weekly Allowance Period ──────────────────────
+    period_start = Column(DateTime(timezone=True), nullable=False)
+    period_end = Column(DateTime(timezone=True), nullable=False)
+
+    # ── Swipe Allowance ──────────────────────────────
+    weekly_swipe_limit = Column(Integer, nullable=False)
+    swipes_used = Column(Integer, nullable=False, server_default="0")
+    swipes_refunded = Column(Integer, nullable=False, server_default="0")
+
+    # ── Allowance History ────────────────────────────
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # ── Database Constraints ────────────────────────
+    __table_args__ = (
+        UniqueConstraint("subscription_id", "period_start"),
+        CheckConstraint("weekly_swipe_limit > 0"),
+        CheckConstraint("swipes_used >= 0"),
+        CheckConstraint("swipes_refunded >= 0"),
+        CheckConstraint("swipes_used <= weekly_swipe_limit + swipes_refunded"),
+        CheckConstraint("period_end = period_start + INTERVAL '168 hours'"),
+    )
 
 def init_db():
     Base.metadata.create_all(bind=engine)

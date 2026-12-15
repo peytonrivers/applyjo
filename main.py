@@ -1,5 +1,15 @@
-from fastapi import FastAPI, Depends, HTTPException, Request, Form, File, UploadFile
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    Request,
+    Form,
+    File,
+    UploadFile,
+    Query
+)
 from fastapi.middleware.cors import CORSMiddleware
+
 from jose import JWTError, jwt
 from auth import router as auth_router
 from dotenv import load_dotenv
@@ -9,17 +19,21 @@ from database.storage import supabase
 
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
-from sqlalchemy import func, text
+from sqlalchemy import func, text, or_, tuple_
 from sqlalchemy.exc import IntegrityError
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
+
 from email import policy
 from email.parser import BytesParser
 from html.parser import HTMLParser
 from urllib.parse import urlparse
+
 from bs4 import BeautifulSoup
+import bleach
+from bleach.css_sanitizer import CSSSanitizer
 
 import os
 import traceback
@@ -27,11 +41,10 @@ import io
 import re
 import secrets
 import hashlib
-
+import json
 
 import pdfplumber
-import json
-from docx import Document #Docx
+from docx import Document
 
 load_dotenv()
 
@@ -1184,3 +1197,506 @@ async def receive_application_email(
         "duplicate": False,
         "email_id": str(email_id)
     }
+
+@app.get("/emails/account")
+def get_email_account(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    # ── Retrieve User Information ──────────────────
+    user = db.query(Users).filter(
+        Users.user_id == user_id
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    # ── Generate User Initials ─────────────────────
+    first_initial = (
+        user.first_name or ""
+    ).strip()[:1].upper()
+
+    last_initial = (
+        user.last_name or ""
+    ).strip()[:1].upper()
+
+    initials = first_initial + last_initial
+
+    # ── Return Account Information ─────────────────
+    return {
+        "email_address": user.application_email,
+        "initials": initials or "AJ"
+    }
+
+@app.get("/emails")
+def get_emails(
+    limit: int = Query(default=20, ge=1, le=50),
+    unread_only: bool = False,
+    q: str = Query(default="", max_length=250),
+    days: str = "all",
+    before_received_at: datetime | None = None,
+    before_email_id: UUID | None = None,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Retrieve User Emails ────────────────────
+        query = db.query(
+            ApplicationEmail.email_id,
+            ApplicationEmail.sender,
+            ApplicationEmail.subject,
+            ApplicationEmail.received_at,
+            ApplicationEmail.is_read,
+
+            func.left(
+                func.coalesce(
+                    ApplicationEmail.body_text, ""
+                ),
+                150
+            ).label("preview")
+
+        ).filter(
+            ApplicationEmail.user_id == user_id
+        )
+
+        # ── Unread Email Filter ─────────────────────
+        if unread_only:
+
+            query = query.filter(
+                ApplicationEmail.is_read.is_(False)
+            )
+
+        # ── Case-Insensitive Search ─────────────────
+        search = q.strip()
+
+        if search:
+
+            search = (
+                search.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+
+            search_pattern = f"%{search}%"
+
+            query = query.filter(
+                or_(
+                    ApplicationEmail.sender.ilike(
+                        search_pattern,
+                        escape="\\"
+                    ),
+                    ApplicationEmail.subject.ilike(
+                        search_pattern,
+                        escape="\\"
+                    ),
+                    ApplicationEmail.body_text.ilike(
+                        search_pattern,
+                        escape="\\"
+                    )
+                )
+            )
+
+        # ── Email Date Filter ───────────────────────
+        if days in ("7", "30"):
+
+            cutoff = (
+                datetime.now(timezone.utc)
+                - timedelta(days=int(days))
+            )
+
+            query = query.filter(
+                ApplicationEmail.received_at >= cutoff
+            )
+
+        elif days not in ("all", ""):
+
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid date filter"
+            )
+
+        # ── Validate Pagination Cursor ──────────────
+        if (
+            (before_received_at is None)
+            != (before_email_id is None)
+        ):
+
+            raise HTTPException(
+                status_code=400,
+                detail="Incomplete pagination cursor"
+            )
+
+        # ── Lazy Loading ────────────────────────────
+        if before_received_at is not None:
+
+            if before_received_at.utcoffset() is None:
+
+                raise HTTPException(
+                    status_code=400,
+                    detail="Cursor must include a timezone"
+                )
+
+            query = query.filter(
+                tuple_(
+                    ApplicationEmail.received_at,
+                    ApplicationEmail.email_id
+                ) < tuple_(
+                    before_received_at,
+                    before_email_id
+                )
+            )
+
+        # ── Sort Emails by Most Recent ──────────────
+        emails = query.order_by(
+            ApplicationEmail.received_at.desc(),
+            ApplicationEmail.email_id.desc()
+        ).limit(limit + 1).all()
+
+        # ── Determine Additional Emails ─────────────
+        has_more = len(emails) > limit
+
+        emails = emails[:limit]
+
+        # ── Generate Pagination Cursor ───────────────
+        next_cursor = None
+
+        if has_more:
+
+            last_email = emails[-1]
+
+            next_cursor = {
+                "received_at": (
+                    last_email.received_at.isoformat()
+                ),
+                "email_id": str(last_email.email_id)
+            }
+
+        # ── Format Email Information ────────────────
+        items = [
+            {
+                "email_id": str(email.email_id),
+                "sender": email.sender,
+                "subject": email.subject,
+                "preview": email.preview,
+                "received_at": email.received_at.isoformat(),
+                "is_read": email.is_read
+            }
+            for email in emails
+        ]
+
+        # ── Return Email Information ────────────────
+        return {
+            "items": items,
+            "next_cursor": next_cursor
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve emails"
+        )
+
+def sanitize_email_html(html: str) -> str:
+
+    if not html:
+        return ""
+
+    # ── Remove Unsafe HTML Elements ─────────────────
+    soup = BeautifulSoup(html, "html.parser")
+
+    for element in soup([
+        "script",
+        "iframe",
+        "object",
+        "embed",
+        "form",
+        "input",
+        "meta",
+        "link",
+        "base",
+        "svg",
+        "style"
+    ]):
+        element.decompose()
+
+    # ── Allowed HTML Elements ───────────────────────
+    allowed_tags = [
+        "html", "head", "body",
+        "div", "span", "p", "br", "hr",
+        "h1", "h2", "h3", "h4", "h5", "h6",
+        "strong", "b", "em", "i", "u",
+        "s", "small", "sub", "sup",
+        "table", "thead", "tbody", "tfoot",
+        "tr", "td", "th",
+        "ul", "ol", "li",
+        "a", "blockquote", "pre", "code",
+        "center", "font"
+    ]
+
+    # ── Allowed HTML Attributes ─────────────────────
+    allowed_attributes = {
+        "*": [
+            "style",
+            "align",
+            "valign",
+            "width",
+            "height",
+            "title",
+            "dir"
+        ],
+        "a": [
+            "href"
+        ],
+        "table": [
+            "border",
+            "cellpadding",
+            "cellspacing",
+            "bgcolor"
+        ],
+        "td": [
+            "colspan",
+            "rowspan",
+            "bgcolor"
+        ],
+        "th": [
+            "colspan",
+            "rowspan",
+            "bgcolor"
+        ],
+        "font": [
+            "color",
+            "face",
+            "size"
+        ]
+    }
+
+    # ── Allowed CSS Properties ──────────────────────
+    css_sanitizer = CSSSanitizer(
+        allowed_css_properties=[
+            "color",
+            "background-color",
+            "font-family",
+            "font-size",
+            "font-weight",
+            "font-style",
+            "line-height",
+            "text-align",
+            "text-decoration",
+            "text-transform",
+            "vertical-align",
+            "letter-spacing",
+            "width",
+            "height",
+            "max-width",
+            "min-width",
+            "padding",
+            "padding-top",
+            "padding-bottom",
+            "padding-left",
+            "padding-right",
+            "margin",
+            "margin-top",
+            "margin-bottom",
+            "margin-left",
+            "margin-right",
+            "border",
+            "border-color",
+            "border-width",
+            "border-style",
+            "border-radius",
+            "border-collapse",
+            "border-spacing",
+            "white-space",
+            "word-break",
+            "overflow-wrap",
+            "display"
+        ]
+    )
+
+    # ── Sanitize Email HTML ─────────────────────────
+    safe_html = bleach.clean(
+        str(soup),
+        tags=allowed_tags,
+        attributes=allowed_attributes,
+        protocols=["http", "https", "mailto"],
+        css_sanitizer=css_sanitizer,
+        strip=True,
+        strip_comments=True
+    )
+
+    return safe_html
+
+@app.get("/emails/{email_id}")
+def get_full_email(
+    email_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    # ── Retrieve Email Information ──────────────────
+    email = db.query(
+        ApplicationEmail.email_id,
+        ApplicationEmail.sender,
+        ApplicationEmail.recipient,
+        ApplicationEmail.received_at,
+        ApplicationEmail.is_read,
+        ApplicationEmail.raw_email_path
+    ).filter(
+        ApplicationEmail.email_id == email_id,
+        ApplicationEmail.user_id == user_id
+    ).first()
+
+    if not email:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Email not found"
+        )
+
+    try:
+
+        # ── Download Original Email From Storage ────
+        raw_email = supabase.storage.from_(
+            EMAIL_BUCKET
+        ).download(
+            email.raw_email_path
+        )
+
+        # ── Validate Downloaded Email ───────────────
+        if not raw_email:
+
+            raise HTTPException(
+                status_code=500,
+                detail="Unable to retrieve original email"
+            )
+
+        # ── Parse Original Email ────────────────────
+        parsed_email = parse_application_email(
+            raw_email
+        )
+
+        # ── Sanitize Email HTML ─────────────────────
+        safe_body_html = sanitize_email_html(
+            parsed_email.get("body_html") or ""
+        )
+
+        # ── Return Complete Email Information ───────
+        return {
+            "email_id": str(email.email_id),
+
+            "message_id": parsed_email.get(
+                "message_id"
+            ),
+
+            "sender": email.sender,
+
+            "recipient": email.recipient,
+
+            "subject": parsed_email.get(
+                "subject"
+            ),
+
+            "body_text": parsed_email.get(
+                "body_text"
+            ),
+
+            "safe_body_html": safe_body_html,
+
+            "headers": parsed_email.get(
+                "headers", []
+            ),
+
+            "links": parsed_email.get(
+                "links", []
+            ),
+
+            "attachments": parsed_email.get(
+                "attachments", []
+            ),
+
+            "received_at": (
+                email.received_at.isoformat()
+            ),
+
+            "is_read": email.is_read
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve full email"
+        )
+
+class EmailReadForm(BaseModel):
+
+    is_read: bool
+
+
+@app.patch("/emails/{email_id}/read")
+def update_email_read_status(
+    email_id: UUID,
+    data: EmailReadForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Retrieve User Email ──────────────────────
+        email = db.query(ApplicationEmail).filter(
+            ApplicationEmail.email_id == email_id,
+            ApplicationEmail.user_id == user_id
+        ).first()
+
+        if not email:
+
+            raise HTTPException(
+                status_code=404,
+                detail="Email not found"
+            )
+
+        # ── Update Email Read Status ────────────────
+        email.is_read = data.is_read
+
+        # ── Save Changes ───────────────────────────
+        db.commit()
+
+        # ── Return Updated Email Status ─────────────
+        return {
+            "message": "Email status updated successfully",
+            "email_id": str(email_id),
+            "is_read": data.is_read
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update email status"
+        )
