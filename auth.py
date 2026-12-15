@@ -114,7 +114,7 @@ async def retrieve_information(code: str, db: Session = Depends(get_db)):
         db.commit()
 
         if user.signup_complete:
-            redirect_url = f"{FRONTEND_URL}/complete.html"
+            redirect_url = f"{FRONTEND_URL}/emails.html"
         else:
             redirect_url = f"{FRONTEND_URL}/signup.html"
         response = RedirectResponse(url=redirect_url, status_code=302)
