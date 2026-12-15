@@ -1,36 +1,435 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0" />
+
   <title>ApplyJo • Emails</title>
-  <link rel="icon" href="applyjo-logo.svg" type="image/svg+xml" />
+
+  <link rel="icon"
+        href="applyjo-logo.svg"
+        type="image/svg+xml" />
+
   <link rel="stylesheet" href="emails.css" />
+
   <script src="style.js" defer></script>
   <script src="emails.js" defer></script>
+
 </head>
+
 <body>
+
+  <!-- ======================================================
+       SITE HEADER
+       ====================================================== -->
+
   <header class="site-header">
+
     <div class="header-box">
-      <a class="header-box-left brand" href="apply.html"><img class="brand-icon" src="applyjo-logo.svg" alt="" width="44" height="44" /> <span>Apply<span class="brand-blue">Jo</span></span></a>
-      <details class="profile"><summary aria-label="Account menu"><span id="initials" class="avatar">AJ</span><span aria-hidden="true">⌄</span></summary><a href="settings.html">Account settings</a></details>
+
+      <a class="header-box-left brand" href="apply.html">
+
+        <img
+          class="brand-icon"
+          src="applyjo-logo.svg"
+          alt=""
+          width="44"
+          height="44"
+        />
+
+        <span>
+          Apply<span class="brand-blue">Jo</span>
+        </span>
+
+      </a>
+
+
+      <!-- User Account -->
+
+      <details class="profile">
+
+        <summary aria-label="Account menu">
+
+          <span id="initials" class="avatar">AJ</span>
+
+          <span aria-hidden="true">⌄</span>
+
+        </summary>
+
+        <a href="settings.html">Account settings</a>
+
+      </details>
+
     </div>
+
   </header>
+
+
+  <!-- ======================================================
+       EMAIL INBOX
+       ====================================================== -->
+
   <main class="container">
+
     <section class="inbox-heading">
-      <div class="heading-row"><div><h1>Emails</h1><p>Inbox for your ApplyJo account.</p></div><button id="copyEmail" class="address" disabled><span id="emailAddress">Loading…</span><svg viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="14" rx="2"/><path d="M16 17v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2"/></svg></button></div>
-      <div class="search-row"><label class="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input id="searchEmail" type="search" placeholder="Search emails..." aria-label="Search emails" /></label><button id="filterButton" class="filter" aria-label="Email filters" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg></button></div>
-      <div id="filters" hidden><label>Received <select id="dateFilter"><option value="all">Any time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label></div>
-      <div class="tabs" aria-label="Inbox filter"><button class="active" data-unread="false" aria-pressed="true">All</button><button data-unread="true" aria-pressed="false">Unread</button></div>
+
+      <div class="heading-row">
+
+        <div>
+
+          <h1>Emails</h1>
+
+          <p>Inbox for your ApplyJo account.</p>
+
+        </div>
+
+
+        <!-- ApplyJo Email Address -->
+
+        <button
+          id="copyEmail"
+          class="address"
+          type="button"
+          aria-label="Copy ApplyJo email address"
+          disabled
+        >
+
+          <span id="emailAddress">Loading…</span>
+
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+
+            <rect
+              x="8"
+              y="3"
+              width="12"
+              height="14"
+              rx="2"
+            />
+
+            <path
+              d="M16 17v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2"
+            />
+
+          </svg>
+
+        </button>
+
+      </div>
+
+
+      <!-- ==================================================
+           EMAIL SEARCH
+           ================================================== -->
+
+      <div class="search-row">
+
+        <label class="search">
+
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+
+            <circle cx="10.5" cy="10.5" r="7" />
+
+            <path d="m16 16 5 5" />
+
+          </svg>
+
+          <input
+            id="searchEmail"
+            type="search"
+            placeholder="Search emails..."
+            aria-label="Search emails"
+          />
+
+        </label>
+
+
+        <!-- Filter Button -->
+
+        <button
+          id="filterButton"
+          class="filter"
+          type="button"
+          aria-label="Email filters"
+          aria-expanded="false"
+          aria-controls="filters"
+        >
+
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+
+            <path d="M3 4h18l-7 8v7l-4 2v-9z" />
+
+          </svg>
+
+        </button>
+
+      </div>
+
+
+      <!-- ==================================================
+           DATE FILTER
+           ================================================== -->
+
+      <div id="filters" hidden>
+
+        <label>
+
+          Received
+
+          <select id="dateFilter">
+
+            <option value="all">Any time</option>
+
+            <option value="7">Last 7 days</option>
+
+            <option value="30">Last 30 days</option>
+
+          </select>
+
+        </label>
+
+      </div>
+
+
+      <!-- ==================================================
+           ALL / UNREAD TABS
+           ================================================== -->
+
+      <div class="tabs" aria-label="Inbox filter">
+
+        <button
+          class="active"
+          type="button"
+          data-unread="false"
+          aria-pressed="true"
+        >
+
+          All
+
+        </button>
+
+        <button
+          type="button"
+          data-unread="true"
+          aria-pressed="false"
+        >
+
+          Unread
+
+        </button>
+
+      </div>
+
     </section>
-    <section class="inbox" aria-label="Email inbox"><div id="emailList"></div><p id="status" role="status"></p><button id="retry" hidden>Try again</button><div id="sentinel" aria-hidden="true"></div></section>
+
+
+    <!-- ====================================================
+         EMAIL LIST
+
+         JavaScript dynamically creates each email row:
+           - Unread indicator
+           - Subject
+           - Content preview
+           - Local timestamp
+
+         No sender addresses or company initials.
+         ==================================================== -->
+
+    <section class="inbox" aria-label="Email inbox">
+
+      <div id="emailList"></div>
+
+      <p id="status" role="status"></p>
+
+      <button id="retry" type="button" hidden>
+
+        Try again
+
+      </button>
+
+
+      <!-- Lazy Loading Trigger -->
+
+      <div id="sentinel" aria-hidden="true"></div>
+
+    </section>
+
   </main>
-  <nav class="bottom-nav" aria-label="Dashboard navigation"><div class="nav-inner">
-    <a href="apply.html"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/></svg>Apply</a>
-    <a href="emails.html" class="active" aria-current="page"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></svg>Emails</a>
-    <a href="applications.html"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Applications</a>
-    <a href="settings.html"><svg viewBox="0 0 24 24"><path d="m10 2 4 0 1 3 3 1 3-1 2 4-2 3 0 2 2 2-2 4-3-1-3 1-1 2h-4l-1-2-3-1-3 1-2-4 2-2v-2L1 9l2-4 3 1 3-1z"/><circle cx="12" cy="12" r="3"/></svg>Settings</a>
-  </div></nav>
-  <dialog id="messageDialog"><div class="message-header"><button id="closeMessage">← Inbox</button><button id="markUnread" hidden>Mark unread</button></div><h2 id="messageSubject"></h2><p id="messageSender"></p><p id="messageDate"></p><p id="messageStatus" role="status"></p><pre id="messageText"></pre><iframe id="messageHtml" title="Email content" sandbox="" referrerpolicy="no-referrer" hidden></iframe></dialog>
+
+
+  <!-- ======================================================
+       BOTTOM NAVIGATION
+       ====================================================== -->
+
+  <nav class="bottom-nav" aria-label="Dashboard navigation">
+
+    <div class="nav-inner">
+
+
+      <!-- Apply -->
+
+      <a href="apply.html">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <path d="m3 10 9-7 9 7v10H3z" />
+
+          <path d="M9 20v-6h6v6" />
+
+        </svg>
+
+        Apply
+
+      </a>
+
+
+      <!-- Emails -->
+
+      <a
+        href="emails.html"
+        class="active"
+        aria-current="page"
+      >
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <rect
+            x="2"
+            y="4"
+            width="20"
+            height="16"
+            rx="2"
+          />
+
+          <path d="m3 6 9 7 9-7" />
+
+        </svg>
+
+        Emails
+
+      </a>
+
+
+      <!-- Applications -->
+
+      <a href="applications.html">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <path
+            d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"
+          />
+
+        </svg>
+
+        Applications
+
+      </a>
+
+
+      <!-- Settings -->
+
+      <a href="settings.html">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <path
+            d="m10 2 4 0 1 3 3 1 3-1 2 4-2 3 0 2 2 2-2 4-3-1-3 1-1 2h-4l-1-2-3-1-3 1-2-4 2-2v-2L1 9l2-4 3 1 3-1z"
+          />
+
+          <circle cx="12" cy="12" r="3" />
+
+        </svg>
+
+        Settings
+
+      </a>
+
+    </div>
+
+  </nav>
+
+
+  <!-- ======================================================
+       FULL-SCREEN EMAIL VIEWER
+       ====================================================== -->
+
+  <dialog
+    id="messageDialog"
+    aria-labelledby="messageSubject"
+  >
+
+
+    <!-- Fixed Email Viewer Header -->
+
+    <div class="message-header">
+
+
+      <!-- Return to Inbox -->
+
+      <button id="closeMessage" type="button">
+
+        ← Inbox
+
+      </button>
+
+
+      <!-- Mark Email as Unread -->
+
+      <button id="markUnread" type="button" hidden>
+
+        Mark unread
+
+      </button>
+
+    </div>
+
+
+    <!-- ====================================================
+         SCROLLABLE EMAIL CONTENT
+         ==================================================== -->
+
+    <div id="messageContent">
+
+
+      <!-- Email Subject -->
+
+      <h2 id="messageSubject"></h2>
+
+
+      <!-- Full Local Date and Time -->
+
+      <p id="messageDate"></p>
+
+
+      <!-- Loading and Error Messages -->
+
+      <p id="messageStatus" role="status"></p>
+
+
+      <!-- Plain-Text Email Content -->
+
+      <div id="messageText"></div>
+
+
+      <!-- Sanitized HTML Email Content -->
+
+      <iframe
+        id="messageHtml"
+        title="Email content"
+        sandbox=""
+        referrerpolicy="no-referrer"
+        hidden
+      ></iframe>
+
+    </div>
+
+  </dialog>
+
 </body>
+
 </html>
