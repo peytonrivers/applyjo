@@ -18192,7 +18192,8 @@ def load_user(state: ApplicationState):
             "middle_name": user.middle_name,
             "preferred_name": user.preferred_name,
             "email": user.application_email,
-            "password": "Bprivers1!",
+            "password": user.application_password_12,
+            "password_24": user.application_password_24,
             "phone_number": user.phone_number,
             "over_18": user.over_18,
 
