@@ -2838,6 +2838,35 @@ APPLICATION_RETRY_DELAYS = {
 # WORKER AUTHENTICATION
 # ============================================================
 
+# ============================================================
+# WORKER REQUEST MODELS
+# ============================================================
+
+class WorkerClaimForm(BaseModel):
+
+    worker_id: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+
+class WorkerAssignmentForm(BaseModel):
+
+    user_id: str
+    job_id: UUID
+    claim_token: UUID
+
+    worker_id: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+
+class WorkerResultForm(WorkerAssignmentForm):
+
+    success: bool
+    error: str | None = None
+
 def authenticate_worker(request: Request):
 
     authorization = request.headers.get(
