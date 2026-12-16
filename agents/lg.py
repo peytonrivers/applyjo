@@ -18286,7 +18286,6 @@ def load_user(state: ApplicationState):
     print("User profile successfully loaded.")
     print(f"Company: {state['company_name']}")
     print(f"Position: {state['company_position']}")
-    print(f"Has account: {state['user_profile']['has_account']}")
 
     return state
 

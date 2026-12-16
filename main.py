@@ -2953,127 +2953,6 @@ def authenticate_worker(request: Request):
 # CLAIM NEXT APPLICATION
 # ============================================================
 
-@app.post("/worker/claim")
-def claim_application(
-    data: WorkerClaimForm,
-    authenticated: None = Depends(authenticate_worker),
-    db: Session = Depends(get_db)
-):
-
-    try:
-
-        # ── Current Database Time ────────────────────
-
-        current_time = db.query(func.now()).scalar()
-
-        # ── Retrieve Oldest Available Application ────
-
-        result = db.query(
-            ApplicationQueue,
-            Jobs,
-            UserJobs
-        ).join(
-            Jobs,
-            Jobs.job_id == ApplicationQueue.job_id
-        ).join(
-            UserJobs,
-            (
-                UserJobs.user_id == ApplicationQueue.user_id
-            ) & (
-                UserJobs.job_id == ApplicationQueue.job_id
-            )
-        ).filter(
-            Jobs.is_active.is_(True),
-            UserJobs.status == "queued",
-            ApplicationQueue.attempt_count < MAX_APPLICATION_ATTEMPTS,
-            ApplicationQueue.next_attempt_at <= current_time,
-            ApplicationQueue.claim_token.is_(None)
-        ).order_by(
-            ApplicationQueue.queued_at.asc(),
-            ApplicationQueue.user_id.asc(),
-            ApplicationQueue.job_id.asc()
-        ).with_for_update(
-            of=ApplicationQueue,
-            skip_locked=True
-        ).first()
-
-        # ── No Available Applications ────────────────
-
-        if result is None:
-
-            db.rollback()
-
-            return Response(status_code=204)
-
-        application, job, user_job = result
-
-        # ── Assign Application to Worker ─────────────
-
-        application.worker_id = data.worker_id
-        application.claim_token = uuid4()
-
-        application.locked_until = (
-            current_time
-            + timedelta(seconds=WORKER_LEASE_SECONDS)
-        )
-
-        # ── Update Application Attempts ──────────────
-
-        application.attempt_count += 1
-
-        if application.first_attempt_at is None:
-
-            application.first_attempt_at = current_time
-
-        application.last_attempt_at = current_time
-
-        # ── Update Permanent Application History ─────
-
-        user_job.attempt_count = (
-            application.attempt_count
-        )
-
-        user_job.first_attempt_at = (
-            application.first_attempt_at
-        )
-
-        user_job.last_attempt_at = (
-            application.last_attempt_at
-        )
-
-        # ── Prepare Application Information ──────────
-
-        application_data = {
-            "user_id": application.user_id,
-            "job_id": str(application.job_id),
-            "company_name": job.company_name,
-            "company_position": job.company_position,
-            "url": job.url,
-            "attempt_count": application.attempt_count,
-            "claim_token": str(application.claim_token),
-            "worker_id": application.worker_id
-        }
-
-        # ── Save Worker Assignment ───────────────────
-
-        db.commit()
-
-        return application_data
-
-    except HTTPException:
-
-        db.rollback()
-        raise
-
-    except Exception:
-
-        traceback.print_exc()
-        db.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to claim application"
-        )
 
 # ============================================================
 # WORKER HEARTBEAT
@@ -3143,257 +3022,6 @@ def worker_heartbeat(
 # PROCESS APPLICATION RESULT
 # ============================================================
 
-@app.post("/worker/result")
-def process_application_result(
-    data: WorkerResultForm,
-    authenticated: None = Depends(authenticate_worker),
-    db: Session = Depends(get_db)
-):
-
-    try:
-
-        # ── Prevent Duplicate Result Processing ──────
-
-        existing_result = db.execute(
-            text("""
-                INSERT INTO public.application_attempt_results (
-                    claim_token,
-                    user_id,
-                    job_id,
-                    worker_id,
-                    success,
-                    error
-                )
-                VALUES (
-                    :claim_token,
-                    :user_id,
-                    :job_id,
-                    :worker_id,
-                    :success,
-                    :error
-                )
-                ON CONFLICT (claim_token)
-                DO NOTHING
-                RETURNING claim_token
-            """),
-            {
-                "claim_token": data.claim_token,
-                "user_id": data.user_id,
-                "job_id": data.job_id,
-                "worker_id": data.worker_id,
-                "success": data.success,
-                "error": data.error
-            }
-        ).first()
-
-        if existing_result is None:
-
-            previous_result = db.execute(
-                text("""
-                    SELECT user_id, job_id, worker_id,
-                           success, error
-                    FROM public.application_attempt_results
-                    WHERE claim_token = :claim_token
-                """),
-                {
-                    "claim_token": data.claim_token
-                }
-            ).mappings().first()
-
-            if (
-                previous_result is None
-                or previous_result["user_id"] != data.user_id
-                or previous_result["job_id"] != data.job_id
-                or previous_result["worker_id"] != data.worker_id
-                or previous_result["success"] != data.success
-                or previous_result["error"] != data.error
-            ):
-
-                raise HTTPException(
-                    status_code=409,
-                    detail="Conflicting application result"
-                )
-
-            db.rollback()
-
-            return {
-                "success": True,
-                "duplicate": True
-            }
-
-        # ── Retrieve Worker Assignment ───────────────
-
-        application = db.query(
-            ApplicationQueue
-        ).filter(
-            ApplicationQueue.user_id == data.user_id,
-            ApplicationQueue.job_id == data.job_id,
-            ApplicationQueue.worker_id == data.worker_id,
-            ApplicationQueue.claim_token == data.claim_token
-        ).with_for_update().first()
-
-        if not application:
-
-            raise HTTPException(
-                status_code=409,
-                detail="Invalid worker assignment"
-            )
-
-        # ── Retrieve Job ─────────────────────────────
-
-        job = db.query(Jobs).filter(
-            Jobs.job_id == data.job_id
-        ).with_for_update().first()
-
-        # ── Retrieve Permanent Application Record ────
-
-        user_job = db.query(UserJobs).filter(
-            UserJobs.user_id == data.user_id,
-            UserJobs.job_id == data.job_id
-        ).with_for_update().first()
-
-        if not job or not user_job:
-
-            raise HTTPException(
-                status_code=404,
-                detail="Application record not found"
-            )
-
-        current_time = db.query(func.now()).scalar()
-
-        # ── Update Permanent Attempt History ─────────
-
-        user_job.attempt_count = application.attempt_count
-
-        user_job.first_attempt_at = (
-            application.first_attempt_at
-        )
-
-        user_job.last_attempt_at = (
-            application.last_attempt_at
-        )
-
-        user_job.last_error = data.error
-
-        # ── Successful Application ──────────────────
-
-        if data.success:
-
-            user_job.status = "submitted"
-            user_job.submitted_at = current_time
-            user_job.rejection_reason = None
-            user_job.last_error = None
-
-            job.consecutive_failed_attempts = 0
-            job.successful_applications += 1
-
-            db.delete(application)
-
-            application_status = "submitted"
-
-        # ── Failed Application ──────────────────────
-
-        else:
-
-            application.last_error = data.error
-
-            job.consecutive_failed_attempts += 1
-            job.total_failed_attempts += 1
-
-            # ── Check Global Job Failure Limit ───────
-
-            if (
-                job.is_active
-                and job.consecutive_failed_attempts
-                >= MAX_CONSECUTIVE_JOB_FAILURES
-            ):
-
-                job.is_active = False
-                job.deactivated_at = current_time
-
-                job.deactivation_reason = (
-                    "max_consecutive_failures"
-                )
-
-            # ── Check Individual Application Limit ───
-
-            if (
-                application.attempt_count
-                >= MAX_APPLICATION_ATTEMPTS
-                or not job.is_active
-            ):
-
-                user_job.status = "rejected"
-
-                user_job.rejection_reason = (
-                    "job_inactive"
-                    if not job.is_active
-                    else "application_failed"
-                )
-
-                db.delete(application)
-
-                application_status = "rejected"
-
-            # ── Schedule Another Attempt ─────────────
-
-            else:
-
-                retry_delay = APPLICATION_RETRY_DELAYS[
-                    application.attempt_count
-                ]
-
-                application.next_attempt_at = (
-                    current_time
-                    + timedelta(seconds=retry_delay)
-                )
-
-                application.worker_id = None
-                application.claim_token = None
-                application.locked_until = None
-
-                user_job.status = "queued"
-
-                application_status = "queued"
-
-        # ── Prepare Result Information ───────────────
-
-        result = {
-            "success": True,
-            "application_status": application_status,
-            "attempt_count": user_job.attempt_count,
-            "job_is_active": job.is_active,
-            "consecutive_failed_attempts": (
-                job.consecutive_failed_attempts
-            ),
-            "total_failed_attempts": (
-                job.total_failed_attempts
-            ),
-            "successful_applications": (
-                job.successful_applications
-            )
-        }
-
-        # ── Save All Changes ────────────────────────
-
-        db.commit()
-
-        return result
-
-    except HTTPException:
-
-        db.rollback()
-        raise
-
-    except Exception:
-
-        traceback.print_exc()
-        db.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to process application result"
-        )
 
 # ── Format Worker Application ────────────────────────
 
@@ -3494,9 +3122,16 @@ def claim_application(
                 ApplicationQueue.attempt_count <
                 MAX_APPLICATION_ATTEMPTS,
                 ApplicationQueue.next_attempt_at <= current_time,
-                ApplicationQueue.claim_token.is_(None)
+                ApplicationQueue.claim_token.is_(None),
+                or_(
+                    ApplicationQueue.worker_id.is_(None),
+                    ApplicationQueue.worker_id == data.worker_id
+                )
             )
             .order_by(
+                (
+                    ApplicationQueue.worker_id == data.worker_id
+                ).desc().nulls_last(),
                 ApplicationQueue.queued_at.asc(),
                 ApplicationQueue.user_id.asc(),
                 ApplicationQueue.job_id.asc()
@@ -3865,29 +3500,12 @@ def process_application_result(
 
             else:
 
-                retry_delay = APPLICATION_RETRY_DELAYS[
-                    application.attempt_count
-                ]
+                application.next_attempt_at = current_time
+                user_job.next_attempt_at = current_time
 
-                next_attempt_at = (
-                    current_time +
-                    timedelta(seconds=retry_delay)
-                )
-
-                # Schedule retry.
-
-                application.next_attempt_at = next_attempt_at
-
-                # Release worker assignment.
-
-                application.worker_id = None
+                application.worker_id = data.worker_id
                 application.claim_token = None
                 application.locked_until = None
-
-                # Update user_jobs.
-
-                user_job.status = "queued"
-                user_job.next_attempt_at = next_attempt_at
 
                 application_status = "queued"
 

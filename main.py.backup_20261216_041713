@@ -1,0 +1,4006 @@
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    Form,
+    File,
+    UploadFile,
+    Query
+)
+from fastapi.middleware.cors import CORSMiddleware
+
+from jose import JWTError, jwt
+from auth import router as auth_router
+from dotenv import load_dotenv
+
+from database.database import (
+    Users,
+    ApplicationEmail,
+    Jobs,
+    UserJobs,
+    ApplicationQueue,
+    ApplicationAttemptResults,
+    UserApplicationAllowances,
+    get_db
+)
+from database.storage import supabase
+
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy.orm import Session
+from sqlalchemy import func, text, or_, tuple_
+from sqlalchemy.exc import IntegrityError
+
+from datetime import date, datetime, timedelta, timezone
+from typing import Literal
+from uuid import UUID, uuid4
+
+from email import policy
+from email.parser import BytesParser
+from html.parser import HTMLParser
+from urllib.parse import urlparse
+
+from bs4 import BeautifulSoup
+import bleach
+from bleach.css_sanitizer import CSSSanitizer
+
+import os
+import traceback
+import io
+import re
+import secrets
+import hashlib
+import json
+
+import pdfplumber
+from docx import Document
+
+from cryptography.fernet import Fernet
+
+load_dotenv()
+
+def encrypt_application_password(password: str) -> str:
+    cipher = Fernet(
+        os.environ["APPLICATION_PASSWORD_ENCRYPTION_KEY"].encode()
+    )
+
+    return cipher.encrypt(password.encode()).decode()
+
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = "HS256"
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://apply-r.com",
+        "https://www.apply-r.com",
+        "https://applyjo.com",
+        "https://www.applyjo.com",
+        "https://www.api.apply-r.com",
+        "https://api.apply-r.com",
+        "https://applyr-one.vercel.app",
+        "https://applyr-frontend.onrender.com",
+        "https://applyr-12k0.onrender.com",
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth_router)
+
+
+def get_current_user_id(request: Request) -> str:
+    token = request.cookies.get("access_token")
+    if not token:
+        raise HTTPException(status_code=401, detail="No access token")
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = payload.get("sub")
+        if user_id is None:
+            raise HTTPException(status_code=401, detail="Invalid token")
+        return user_id
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+
+@app.get("/")
+def root():
+    return {"message": "ApplyJo API is live"}
+
+
+class SignupForm(BaseModel):
+
+    # ── Basic Information ──────────────────────────
+    first_name: str
+    last_name: str
+    middle_name: str | None = None
+    preferred_name: str | None = None
+    phone_number: str
+
+    # ── Age Eligibility ────────────────────────────
+    over_18: bool
+
+    # ── Residential Address ────────────────────────
+    country: str
+    address_line1: str
+    address_line2: str | None = None
+    city: str
+    user_state: str
+    zip_code: str
+
+
+@app.post("/complete-signup")
+def complete_signup(
+    data: SignupForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    print("step 1 inside of query")
+    user = db.query(Users).filter(Users.user_id == user_id).first()
+
+    print("step 2 inside of query")
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    print("step 3 inside of query")
+    try:
+
+        # ── Basic Information ──────────────────────
+        user.first_name = data.first_name
+        user.last_name = data.last_name
+        user.middle_name = data.middle_name
+        user.preferred_name = data.preferred_name
+        user.phone_number = data.phone_number
+
+        # ── Age Eligibility ────────────────────────
+        user.over_18 = data.over_18
+
+        # ── Residential Address ────────────────────
+        user.country = data.country
+        user.address_line1 = data.address_line1
+        user.address_line2 = data.address_line2
+        user.city = data.city
+        user.user_state = data.user_state
+        user.zipcode = data.zip_code
+
+        print("step 4 inside of query")
+        # ── Save Information ───────────────────────
+        db.commit()
+        print("step 5 inside of query")
+        db.refresh(user)
+
+        print("step 6 inside of query")
+        return {
+            "message": "Signup completed successfully",
+            "user_id": user.user_id,
+            "email": user.email,
+        }
+
+    except Exception as e:
+        print("COMPLETE SIGNUP ERROR:", type(e).__name__)
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database error"
+        )
+
+def extract_pdf_text(file_bytes: bytes) -> str:
+    text_parts = []
+
+    with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+        for page in pdf.pages:
+            text = page.extract_text(
+                x_tolerance=2,
+                y_tolerance=3,
+                layout=False
+            )
+
+            if text:
+                text_parts.append(text.strip())
+
+    return "\n\n".join(text_parts)
+
+
+def extract_docx_text(file_bytes: bytes) -> str:
+    doc = Document(io.BytesIO(file_bytes))
+    parts = []
+
+    for para in doc.paragraphs:
+        text = para.text.strip()
+        if text:
+            parts.append(text)
+
+    for table in doc.tables:
+        for row in table.rows:
+            row_text = " | ".join(
+                cell.text.strip() for cell in row.cells if cell.text.strip()
+            )
+            if row_text:
+                parts.append(row_text)
+
+    return "\n".join(parts)
+
+
+def extract_text(file_bytes: bytes, filename: str) -> str:
+    filename = filename.lower()
+
+    if filename.endswith(".pdf"):
+        return extract_pdf_text(file_bytes)
+
+    if filename.endswith(".docx"):
+        return extract_docx_text(file_bytes)
+
+    raise HTTPException(
+        status_code=400,
+        detail="Only PDF and DOCX files are supported"
+    )
+
+DOCUMENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+}
+
+
+def validate_document(filename):
+
+    if not filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Missing document filename"
+        )
+
+    filename = filename.replace("\\", "/").split("/")[-1]
+
+    extension = os.path.splitext(filename)[1].lower()
+
+    if extension not in DOCUMENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF and DOCX files are supported"
+        )
+
+    return filename, DOCUMENT_TYPES[extension]
+
+@app.post("/complete-skill")
+async def complete_skill(
+    linkedin_url: str | None = Form(None),
+    github_url: str | None = Form(None),
+    portfolio_url: str | None = Form(None),
+    work_experience: str | None = Form(None),
+    school: str | None = Form(None),
+    resume: UploadFile = File(...),
+    cover_letter: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    user = db.query(Users).filter(
+        Users.user_id == user_id
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    try:
+        # ── Process JSON Data ──────────────────────
+        work_experience_data = (
+            json.loads(work_experience)
+            if work_experience else []
+        )
+
+        school_data = (
+            json.loads(school)
+            if school else []
+        )
+
+        # ── Validate Documents ─────────────────────
+        resume_filename, resume_content_type = validate_document(
+            resume.filename
+        )
+
+        cover_letter_filename, cover_letter_content_type = validate_document(
+            cover_letter.filename
+        )
+
+        # ── Read Documents ─────────────────────────
+        resume_bytes = await resume.read()
+        cover_letter_bytes = await cover_letter.read()
+
+        if not resume_bytes or not cover_letter_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Documents cannot be empty"
+            )
+
+        # ── Extract Document Text ──────────────────
+        try:
+            resume_text = extract_text(
+                resume_bytes,
+                resume_filename
+            )
+
+            cover_letter_text = extract_text(
+                cover_letter_bytes,
+                cover_letter_filename
+            )
+
+        except Exception:
+            raise HTTPException(
+                status_code=422,
+                detail="Unable to read the uploaded documents"
+            )
+
+        # ── Previous Storage Paths ─────────────────
+        old_resume_path = user.resume
+        old_cover_letter_path = user.cover_letter
+
+        # ── Generate Storage Paths ─────────────────
+        resume_path = (
+            f"{user_id}/resume/{resume_filename}"
+        )
+
+        cover_letter_path = (
+            f"{user_id}/cover-letter/{cover_letter_filename}"
+        )
+
+        # ── Upload Documents ───────────────────────
+        bucket = supabase.storage.from_("user-files")
+
+        bucket.upload(
+            path=resume_path,
+            file=resume_bytes,
+            file_options={
+                "upsert": "true",
+                "content-type": resume_content_type
+            }
+        )
+
+        bucket.upload(
+            path=cover_letter_path,
+            file=cover_letter_bytes,
+            file_options={
+                "upsert": "true",
+                "content-type": cover_letter_content_type
+            }
+        )
+
+        # ── Professional Links ─────────────────────
+        user.linkedin_url = linkedin_url or None
+        user.github_url = github_url or None
+        user.portfolio_url = portfolio_url or None
+
+        # ── Work Experience ────────────────────────
+        user.work_experience = work_experience_data
+
+        # ── Education ──────────────────────────────
+        user.school = school_data
+
+        # ── Resume ─────────────────────────────────
+        user.resume = resume_path
+        user.resume_text = resume_text
+
+        # ── Cover Letter ───────────────────────────
+        user.cover_letter = cover_letter_path
+        user.cover_letter_text = cover_letter_text
+
+        # ── Save Information ───────────────────────
+        db.commit()
+
+        # ── Remove Previous Documents ──────────────
+        old_files = []
+
+        if (
+            old_resume_path
+            and old_resume_path != resume_path
+            and old_resume_path.startswith(f"{user_id}/resume/")
+        ):
+            old_files.append(old_resume_path)
+
+        if (
+            old_cover_letter_path
+            and old_cover_letter_path != cover_letter_path
+            and old_cover_letter_path.startswith(f"{user_id}/cover-letter/")
+        ):
+            old_files.append(old_cover_letter_path)
+
+        if old_files:
+            try:
+                bucket.remove(old_files)
+                print("Previous documents removed successfully")
+
+            except Exception as e:
+                print(f"Previous document cleanup failed: {e}")
+
+        return {
+            "message": "Skill information saved successfully",
+            "resume_path": resume_path,
+            "cover_letter_path": cover_letter_path
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception as e:
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save skill information"
+        )
+
+class PreferencesForm(BaseModel):
+
+    # ── Salary Preferences ─────────────────────
+    minimum_salary: int | None = Field(default=None, ge=0)
+    maximum_salary: int | None = Field(default=None, ge=0)
+
+    # ── Availability ───────────────────────────
+    available_start_date: date | None = None
+
+    # ── Relocation and Travel ───────────────────
+    willing_to_relocate: bool | None = None
+    willing_to_travel: bool | None = None
+    travel_percentage: int | None = Field(
+        default=None,
+        ge=0,
+        le=100
+    )
+
+    # ── Work Schedule Preferences ───────────────
+    willing_to_work_weekends: bool | None = None
+    willing_to_work_evenings: bool | None = None
+    willing_to_work_overtime: bool | None = None
+    willing_to_work_holidays: bool | None = None
+    willing_to_work_flexible_shifts: bool | None = None
+
+@app.post("/complete-preferences")
+async def complete_preferences(
+    data: PreferencesForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    user = db.query(Users).filter(
+        Users.user_id == user_id
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    # ── Validate Salary Range ──────────────────
+    if (
+        data.minimum_salary is not None
+        and data.maximum_salary is not None
+        and data.maximum_salary < data.minimum_salary
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum salary cannot be below minimum salary."
+        )
+
+    try:
+
+        # ── Salary Preferences ─────────────────
+        user.minimum_salary = data.minimum_salary
+        user.maximum_salary = data.maximum_salary
+
+        # ── Availability ───────────────────────
+        user.available_start_date = data.available_start_date
+
+        # ── Relocation and Travel ───────────────
+        user.willing_to_relocate = data.willing_to_relocate
+        user.willing_to_travel = data.willing_to_travel
+
+        if data.willing_to_travel is False:
+            user.travel_percentage = 0
+
+        elif data.willing_to_travel is True:
+            user.travel_percentage = data.travel_percentage
+
+        else:
+            user.travel_percentage = None
+
+        # ── Work Schedule Preferences ───────────
+        user.willing_to_work_weekends = (
+            data.willing_to_work_weekends
+        )
+
+        user.willing_to_work_evenings = (
+            data.willing_to_work_evenings
+        )
+
+        user.willing_to_work_overtime = (
+            data.willing_to_work_overtime
+        )
+
+        user.willing_to_work_holidays = (
+            data.willing_to_work_holidays
+        )
+
+        user.willing_to_work_flexible_shifts = (
+            data.willing_to_work_flexible_shifts
+        )
+
+        # ── Save Information ────────────────────
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Preferences saved successfully"
+        }
+
+    except Exception as e:
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save preferences"
+        )
+
+class SecurityForm(BaseModel):
+
+    # Employment Eligibility
+    us_citizen: bool
+    work_authorized: bool
+    requires_sponsorship: bool
+    requires_future_sponsorship: bool
+
+    # Employment Screening
+    willing_background_check: bool
+    willing_drug_screening: bool
+    willing_fingerprinting: bool
+
+    # Government Employment
+    interested_government_employment: bool
+
+    # Security Clearance
+    has_security_clearance: bool
+
+    # Employment Agreements
+    has_nda: bool
+    has_non_compete: bool
+
+    # Conditional Government Questions
+    government_employee: bool | None = None
+    government_contractor: bool | None = None
+    selective_service: str | None = None
+    veterans_preference: str | None = None
+
+    # Conditional Security Clearance
+    security_clearance_level: str | None = None
+    other_security_clearance: str | None = None
+
+    # Conditional Employment Agreements
+    nda_explanation: str | None = None
+    non_compete_explanation: str | None = None
+
+    # Optional Additional Information
+    extra_security_information: str | None = None
+
+@app.post("/complete-security")
+async def complete_security(
+    data: SecurityForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    user = db.query(Users).filter(
+        Users.user_id == user_id
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    try:
+
+        # ── Employment Eligibility ──────────────────
+        user.us_citizen = data.us_citizen
+
+        user.us_work_authorization = data.work_authorized
+
+        user.requires_sponsorship = (
+            data.requires_sponsorship
+        )
+
+        user.requires_future_sponsorship = (
+            data.requires_future_sponsorship
+        )
+
+        # ── Employment Screening ────────────────────
+        user.willing_background_check = (
+            data.willing_background_check
+        )
+
+        user.willing_drug_screening = (
+            data.willing_drug_screening
+        )
+
+        user.willing_fingerprinting = (
+            data.willing_fingerprinting
+        )
+
+        # ── Government Employment ───────────────────
+        user.interested_government_employment = (
+            data.interested_government_employment
+        )
+
+        user.government_employee = data.government_employee
+
+        user.government_contractor = data.government_contractor
+
+        user.selective_service = data.selective_service
+
+        user.veterans_preference = data.veterans_preference
+
+        # ── Security Clearance ──────────────────────
+        user.has_security_clearance = (
+            data.has_security_clearance
+        )
+
+        user.security_clearance_level = (
+            data.security_clearance_level
+        )
+
+        user.other_security_clearance = (
+            data.other_security_clearance
+        )
+
+        # ── Employment Agreements ───────────────────
+        user.has_nda = data.has_nda
+
+        user.nda_explanation = data.nda_explanation
+
+        user.has_non_compete = data.has_non_compete
+
+        user.non_compete_explanation = (
+            data.non_compete_explanation
+        )
+
+        # ── Additional Security Information ─────────
+        user.extra_security_information = (
+            data.extra_security_information
+        )
+
+        # ── Save Information ────────────────────────
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Security information saved successfully"
+        }
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save security information"
+        )
+
+class GenderInformation(BaseModel):
+    gender: Literal["male", "female"]
+
+
+class EthnicityInformation(BaseModel):
+    hispanic_or_latino: bool
+    multiple_ethnicities: bool
+
+    ethnicities: list[Literal[
+        "american_indian_alaska_native",
+        "asian",
+        "black_african_american",
+        "native_hawaiian_pacific_islander",
+        "white",
+        "middle_eastern_north_african"
+    ]]
+
+    @model_validator(mode="after")
+    def validate_ethnicities(self):
+
+        # Prevent duplicate ethnicities
+        if len(self.ethnicities) != len(set(self.ethnicities)):
+            raise ValueError(
+                "Duplicate ethnicities are not allowed."
+            )
+
+        # Require at least two ethnicities if multiple is selected
+        if self.multiple_ethnicities:
+
+            if len(self.ethnicities) < 2:
+                raise ValueError(
+                    "At least two ethnicities must be selected."
+                )
+
+        # Otherwise require exactly one ethnicity
+        else:
+
+            if len(self.ethnicities) != 1:
+                raise ValueError(
+                    "Exactly one ethnicity must be selected."
+                )
+
+        return self
+
+
+class VeteranInformation(BaseModel):
+    status: Literal[
+        "not_veteran",
+        "protected_veteran",
+        "non_protected_veteran"
+    ]
+
+
+class DisabilityInformation(BaseModel):
+    has_disability: bool
+
+
+class DetailsForm(BaseModel):
+
+    # ── Demographic Information ─────────────────────
+    gender: GenderInformation
+    ethnicity: EthnicityInformation
+    veteran: VeteranInformation
+    disability: DisabilityInformation
+
+    # ── Additional Professional Information ─────────
+    extra_professional_information: str | None = None
+
+    # ── Authorization and Agreements ────────────────
+    information_confirmed: bool
+    application_authorized: bool
+    terms_accepted: bool
+    privacy_acknowledged: bool
+
+    @model_validator(mode="after")
+    def validate_details(self):
+
+        # ── Additional Professional Information ─────
+
+        if self.extra_professional_information is not None:
+
+            self.extra_professional_information = (
+                self.extra_professional_information.strip()
+            )
+
+            if not self.extra_professional_information:
+                self.extra_professional_information = None
+
+            elif len(self.extra_professional_information.split()) > 100:
+                raise ValueError(
+                    "Additional professional information cannot exceed 100 words."
+                )
+
+        # ── Required Agreements ─────────────────────
+
+        if not self.information_confirmed:
+            raise ValueError(
+                "You must confirm your information."
+            )
+
+        if not self.application_authorized:
+            raise ValueError(
+                "You must authorize ApplyJo to submit applications."
+            )
+
+        if not self.terms_accepted:
+            raise ValueError(
+                "You must accept the terms of service."
+            )
+
+        if not self.privacy_acknowledged:
+            raise ValueError(
+                "You must acknowledge the privacy policy."
+            )
+
+        return self
+
+def generate_application_email(
+    first_name: str,
+    last_name: str,
+    db: Session
+) -> str:
+
+    # Generate lowercase base name
+    base_name = f"{first_name or ''}{last_name or ''}".lower()
+
+    # Remove spaces and unsupported characters
+    base_name = re.sub(r"[^a-z0-9]", "", base_name)
+
+    if not base_name:
+        raise ValueError("Unable to generate application email")
+
+    base_name = base_name[:50]
+
+    # Prevent simultaneous signups from generating the same email
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(20261211)")
+    )
+
+    # Retrieve all existing emails matching the base name
+    existing_emails = db.query(
+        Users.application_email
+    ).filter(
+        func.lower(Users.application_email).like(
+            f"{base_name}%@applyjo.com"
+        )
+    ).all()
+
+    # Convert results into a set for efficient lookup
+    taken_emails = {
+        email[0].lower()
+        for email in existing_emails
+        if email[0]
+    }
+
+    # Start without a numerical suffix
+    email_index = 0
+    application_email = f"{base_name}@applyjo.com"
+
+    # Increment until an available email is found
+    while application_email in taken_emails:
+        email_index += 1
+        application_email = (
+            f"{base_name}{email_index}@applyjo.com"
+        )
+
+    return application_email
+
+import secrets
+import string
+
+def generate_application_password(length: int) -> str:
+    if length not in (12, 24):
+        raise ValueError("Password length must be 12 or 24")
+
+    uppercase = string.ascii_uppercase
+    lowercase = string.ascii_lowercase
+    numbers = string.digits
+    special = "!@#$%&*"
+
+    all_characters = uppercase + lowercase + numbers + special
+
+    first_character = secrets.choice(uppercase)
+
+    remaining = [
+        secrets.choice(lowercase),
+        secrets.choice(numbers),
+        secrets.choice(special)
+    ]
+
+    remaining.extend(
+        secrets.choice(all_characters)
+        for _ in range(length - 4)
+    )
+
+    secrets.SystemRandom().shuffle(remaining)
+
+    return first_character + "".join(remaining)
+
+@app.post("/complete-details")
+def process_details(
+    data: DetailsForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    user = db.query(Users).filter(
+        Users.user_id == user_id
+    ).with_for_update().first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    try:
+
+        # ── Demographic Information ─────────────────
+        user.gender = data.gender.model_dump()
+        user.ethnicity = data.ethnicity.model_dump()
+        user.veteran = data.veteran.model_dump()
+        user.disability = data.disability.model_dump()
+
+        # ── Additional Professional Information ─────
+        user.extra_professional_information = (
+            data.extra_professional_information
+        )
+
+        # ── Authorization and Agreements ────────────
+        user.information_confirmed = data.information_confirmed
+        user.application_authorized = data.application_authorized
+        user.terms_accepted = data.terms_accepted
+        user.privacy_acknowledged = data.privacy_acknowledged
+
+        # ── Generate Application Email ──────────────
+        if not user.application_email or not user.application_email.strip():
+            user.application_email = generate_application_email(
+                first_name=user.first_name,
+                last_name=user.last_name,
+                db=db
+            )
+
+        # ── Generate 12-Character Password ──────────
+        if not user.application_password_12:
+            user.application_password_12 = (
+                encrypt_application_password(
+                    generate_application_password(12)
+                )
+            )
+
+        # ── Generate 24-Character Password ──────────
+        if not user.application_password_24:
+            user.application_password_24 = (
+                encrypt_application_password(
+                    generate_application_password(24)
+                )
+            )
+
+        # ── Complete Registration ───────────────────
+        user.signup_complete = True
+
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Details saved successfully",
+            "user_id": user.user_id
+        }
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save details information"
+        )
+    
+# ============================================================
+# SETTINGS FASTAPI SECTION
+# ============================================================
+
+class SettingsPersonalForm(SignupForm):
+
+    gender: GenderInformation
+    ethnicity: EthnicityInformation
+    veteran: VeteranInformation
+    disability: DisabilityInformation
+
+
+# ============================================================
+# SETTINGS FIELD MAPPINGS
+# ============================================================
+
+SETTINGS_FIELD_MAPPINGS = {
+    "zip_code": "zipcode",
+    "work_authorized": "us_work_authorization"
+}
+
+
+# ============================================================
+# RETRIEVE SETTINGS USER
+# ============================================================
+
+def get_settings_user(
+    user_id: str,
+    db: Session,
+    lock: bool = False
+):
+
+    query = db.query(Users).filter(
+        Users.user_id == user_id
+    )
+
+    if lock:
+        query = query.with_for_update()
+
+    user = query.first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    return user
+
+
+# ============================================================
+# FORMAT USER PROFILE
+# ============================================================
+
+def format_settings_profile(user):
+
+    profile = {}
+
+    # ── Account Information ──────────────────────
+
+    profile["user_id"] = user.user_id
+    profile["email"] = user.email
+    profile["application_email"] = user.application_email
+
+    # ── Personal Information ─────────────────────
+
+    for field in SignupForm.model_fields:
+
+        database_field = SETTINGS_FIELD_MAPPINGS.get(
+            field,
+            field
+        )
+
+        profile[field] = getattr(
+            user,
+            database_field
+        )
+
+    # ── Professional Links ───────────────────────
+
+    profile["linkedin_url"] = user.linkedin_url
+    profile["github_url"] = user.github_url
+    profile["portfolio_url"] = user.portfolio_url
+
+    # ── Work Experience and Education ─────────────
+
+    profile["work_experience"] = (
+        user.work_experience or []
+    )
+
+    profile["school"] = (
+        user.school or []
+    )
+
+    # ── Resume Information ───────────────────────
+
+    profile["has_resume"] = bool(user.resume)
+
+    profile["resume_filename"] = (
+        user.resume.rsplit("/", 1)[-1]
+        if user.resume
+        else None
+    )
+
+    # ── Cover Letter Information ─────────────────
+
+    profile["has_cover_letter"] = bool(
+        user.cover_letter
+    )
+
+    profile["cover_letter_filename"] = (
+        user.cover_letter.rsplit("/", 1)[-1]
+        if user.cover_letter
+        else None
+    )
+
+    # ── Job Preferences ──────────────────────────
+
+    for field in PreferencesForm.model_fields:
+
+        profile[field] = getattr(
+            user,
+            field
+        )
+
+    # ── Security Information ─────────────────────
+
+    for field in SecurityForm.model_fields:
+
+        database_field = SETTINGS_FIELD_MAPPINGS.get(
+            field,
+            field
+        )
+
+        profile[field] = getattr(
+            user,
+            database_field
+        )
+
+    # ── Demographic Information ──────────────────
+
+    profile["gender"] = user.gender
+    profile["ethnicity"] = user.ethnicity
+    profile["veteran"] = user.veteran
+    profile["disability"] = user.disability
+
+    # ── Additional Professional Information ─────
+
+    profile["extra_professional_information"] = (
+        user.extra_professional_information
+    )
+
+    return profile
+
+
+# ============================================================
+# GET COMPLETE USER PROFILE
+# ============================================================
+
+@app.get("/settings/profile")
+def get_settings_profile(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db
+    )
+
+    return {
+        "profile": format_settings_profile(user)
+    }
+
+
+# ============================================================
+# UPDATE PERSONAL INFORMATION
+# ============================================================
+
+@app.patch("/settings/personal")
+def update_settings_personal(
+    data: SettingsPersonalForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    try:
+
+        # ── Basic Information ────────────────────
+
+        user.first_name = data.first_name
+        user.last_name = data.last_name
+        user.middle_name = data.middle_name
+        user.preferred_name = data.preferred_name
+        user.phone_number = data.phone_number
+
+        # ── Age Eligibility ──────────────────────
+
+        user.over_18 = data.over_18
+
+        # ── Residential Address ──────────────────
+
+        user.country = data.country
+        user.address_line1 = data.address_line1
+        user.address_line2 = data.address_line2
+        user.city = data.city
+        user.user_state = data.user_state
+        user.zipcode = data.zip_code
+
+        # ── Demographic Information ──────────────
+
+        user.gender = data.gender.model_dump()
+
+        user.ethnicity = data.ethnicity.model_dump()
+
+        user.veteran = data.veteran.model_dump()
+
+        user.disability = data.disability.model_dump()
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Personal information updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update personal information"
+        )
+
+
+# ============================================================
+# SETTINGS WORK EXPERIENCE MODEL
+# ============================================================
+
+class SettingsWorkExperience(BaseModel):
+
+    company: str = Field(min_length=1)
+    position: str = Field(min_length=1)
+
+    start_date: date
+    end_date: date | None = None
+
+    currently_working: bool
+
+    description: str | None = None
+
+    @model_validator(mode="after")
+    def validate_work_experience(self):
+
+        self.company = self.company.strip()
+        self.position = self.position.strip()
+
+        if not self.company or not self.position:
+
+            raise ValueError(
+                "Company and position are required."
+            )
+
+        if self.currently_working:
+
+            self.end_date = None
+
+        elif self.end_date is None:
+
+            raise ValueError(
+                "An end date is required for previous employment."
+            )
+
+        if (
+            self.end_date is not None
+            and self.end_date < self.start_date
+        ):
+
+            raise ValueError(
+                "Employment end date cannot precede the start date."
+            )
+
+        return self
+
+
+# ============================================================
+# SETTINGS EDUCATION MODEL
+# ============================================================
+
+class SettingsEducation(BaseModel):
+
+    school: str = Field(min_length=1)
+
+    degree: Literal[
+        "High School Diploma",
+        "GED",
+        "Associate Degree",
+        "Bachelor's Degree",
+        "Master's Degree",
+        "Doctorate",
+        "Professional Degree",
+        "Trade or Technical School",
+        "Other"
+    ]
+
+    major: str | None = None
+
+    start_date: date
+    end_date: date
+
+    currently_attending: bool
+
+    gpa: float | None = Field(
+        default=None,
+        ge=0
+    )
+
+    gpa_not_applicable: bool = False
+
+    @model_validator(mode="after")
+    def validate_education(self):
+
+        self.school = self.school.strip()
+
+        if not self.school:
+
+            raise ValueError(
+                "School name is required."
+            )
+
+        if self.major is not None:
+
+            self.major = self.major.strip() or None
+
+        # ── Validate Major ───────────────────────
+
+        if self.degree not in (
+            "High School Diploma",
+            "GED"
+        ):
+
+            if not self.major:
+
+                raise ValueError(
+                    "A major or field of study is required."
+                )
+
+        # ── Validate Dates ───────────────────────
+
+        if self.end_date < self.start_date:
+
+            raise ValueError(
+                "Education end date cannot precede the start date."
+            )
+
+        # ── Validate GPA ─────────────────────────
+
+        if self.gpa_not_applicable:
+
+            self.gpa = None
+
+        elif self.gpa is None:
+
+            raise ValueError(
+                "GPA is required unless it is not applicable."
+            )
+
+        return self
+
+
+# ============================================================
+# VALIDATE SETTINGS JSON ENTRIES
+# ============================================================
+
+def parse_settings_entries(
+    raw_data: str,
+    model,
+    maximum_entries: int,
+    field_name: str
+):
+
+    try:
+
+        entries = json.loads(raw_data)
+
+        if not isinstance(entries, list):
+
+            raise ValueError(
+                f"{field_name} must be a list."
+            )
+
+        if len(entries) > maximum_entries:
+
+            raise ValueError(
+                f"{field_name} cannot exceed "
+                f"{maximum_entries} entries."
+            )
+
+        return [
+            model.model_validate(entry).model_dump(
+                mode="json"
+            )
+            for entry in entries
+        ]
+
+    except ValueError as e:
+
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid {field_name}: {str(e)}"
+        )
+
+
+# ============================================================
+# VALIDATE PROFESSIONAL URL
+# ============================================================
+
+def validate_settings_url(value: str | None):
+
+    if not value:
+        return None
+
+    value = value.strip()
+
+    if not value:
+        return None
+
+    try:
+
+        parsed_url = urlparse(value)
+
+        if (
+            parsed_url.scheme not in ("http", "https")
+            or not parsed_url.hostname
+        ):
+
+            raise ValueError()
+
+    except ValueError:
+
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid professional URL"
+        )
+
+    return value
+
+
+# ============================================================
+# PROCESS REPLACEMENT DOCUMENT
+# ============================================================
+
+MAX_SETTINGS_DOCUMENT_SIZE = 5 * 1024 * 1024
+
+
+async def prepare_settings_document(
+    document: UploadFile
+):
+
+    # ── Validate Filename and Extension ──────────
+
+    filename, content_type = validate_document(
+        document.filename
+    )
+
+    # ── Read Document ────────────────────────────
+
+    document_bytes = await document.read(
+        MAX_SETTINGS_DOCUMENT_SIZE + 1
+    )
+
+    # ── Validate File Size ───────────────────────
+
+    if not document_bytes:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Documents cannot be empty"
+        )
+
+    if len(document_bytes) > MAX_SETTINGS_DOCUMENT_SIZE:
+
+        raise HTTPException(
+            status_code=413,
+            detail="Documents cannot exceed 5 MB"
+        )
+
+    # ── Extract Document Text ────────────────────
+
+    try:
+
+        document_text = extract_text(
+            document_bytes,
+            filename
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=422,
+            detail="Unable to read the uploaded document"
+        )
+
+    return {
+        "filename": filename,
+        "content_type": content_type,
+        "bytes": document_bytes,
+        "text": document_text
+    }
+
+
+# ============================================================
+# CLEAN UP DOCUMENTS
+# ============================================================
+
+def cleanup_settings_documents(
+    bucket,
+    paths: list[str]
+):
+
+    if not paths:
+        return
+
+    try:
+
+        bucket.remove(paths)
+
+    except Exception:
+
+        print(
+            "Settings document cleanup failed"
+        )
+
+        traceback.print_exc()
+
+
+# ============================================================
+# UPDATE APPLICATION PROFILE
+# ============================================================
+
+@app.patch("/settings/skill")
+async def update_settings_skill(
+    linkedin_url: str | None = Form(None),
+    github_url: str | None = Form(None),
+    portfolio_url: str | None = Form(None),
+
+    work_experience: str = Form(...),
+    school: str = Form(...),
+
+    extra_professional_information: str | None = Form(None),
+
+    resume: UploadFile | None = File(None),
+    cover_letter: UploadFile | None = File(None),
+
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    # ── Validate Professional Links ──────────────
+
+    linkedin_url = validate_settings_url(
+        linkedin_url
+    )
+
+    github_url = validate_settings_url(
+        github_url
+    )
+
+    portfolio_url = validate_settings_url(
+        portfolio_url
+    )
+
+    # ── Validate Work Experience ─────────────────
+
+    work_experience_data = parse_settings_entries(
+        raw_data=work_experience,
+        model=SettingsWorkExperience,
+        maximum_entries=7,
+        field_name="work experience"
+    )
+
+    # ── Validate Education ───────────────────────
+
+    school_data = parse_settings_entries(
+        raw_data=school,
+        model=SettingsEducation,
+        maximum_entries=7,
+        field_name="education"
+    )
+
+    # ── Validate Additional Information ──────────
+
+    if extra_professional_information:
+
+        extra_professional_information = (
+            extra_professional_information.strip()
+            or None
+        )
+
+        if (
+            extra_professional_information
+            and len(
+                extra_professional_information.split()
+            ) > 100
+        ):
+
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Additional professional information "
+                    "cannot exceed 100 words."
+                )
+            )
+
+    # ── Prepare Replacement Documents ────────────
+
+    resume_data = None
+    cover_letter_data = None
+
+    if resume is not None:
+
+        resume_data = await prepare_settings_document(
+            resume
+        )
+
+    if cover_letter is not None:
+
+        cover_letter_data = await prepare_settings_document(
+            cover_letter
+        )
+
+    # ── Retrieve User ────────────────────────────
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    bucket = supabase.storage.from_("user-files")
+
+    uploaded_paths = []
+    old_paths = []
+
+    committed = False
+
+    try:
+
+        # ── Ensure Required Documents Exist ──────
+
+        if resume_data is None and not user.resume:
+
+            raise HTTPException(
+                status_code=400,
+                detail="A resume is required"
+            )
+
+        if (
+            cover_letter_data is None
+            and not user.cover_letter
+        ):
+
+            raise HTTPException(
+                status_code=400,
+                detail="A cover letter is required"
+            )
+
+        # ── Replace Resume If Provided ───────────
+
+        if resume_data is not None:
+
+            old_resume_path = user.resume
+
+            resume_path = (
+                f"{user_id}/resume/"
+                f"{uuid4()}/"
+                f"{resume_data['filename']}"
+            )
+
+            uploaded_paths.append(resume_path)
+
+            bucket.upload(
+                path=resume_path,
+                file=resume_data["bytes"],
+                file_options={
+                    "upsert": "false",
+                    "content-type": resume_data["content_type"]
+                }
+            )
+
+            user.resume = resume_path
+
+            user.resume_text = resume_data["text"]
+
+            if (
+                old_resume_path
+                and old_resume_path.startswith(
+                    f"{user_id}/resume/"
+                )
+            ):
+
+                old_paths.append(old_resume_path)
+
+        # ── Replace Cover Letter If Provided ─────
+
+        if cover_letter_data is not None:
+
+            old_cover_letter_path = user.cover_letter
+
+            cover_letter_path = (
+                f"{user_id}/cover-letter/"
+                f"{uuid4()}/"
+                f"{cover_letter_data['filename']}"
+            )
+
+            uploaded_paths.append(
+                cover_letter_path
+            )
+
+            bucket.upload(
+                path=cover_letter_path,
+                file=cover_letter_data["bytes"],
+                file_options={
+                    "upsert": "false",
+                    "content-type": cover_letter_data["content_type"]
+                }
+            )
+
+            user.cover_letter = cover_letter_path
+
+            user.cover_letter_text = (
+                cover_letter_data["text"]
+            )
+
+            if (
+                old_cover_letter_path
+                and old_cover_letter_path.startswith(
+                    f"{user_id}/cover-letter/"
+                )
+            ):
+
+                old_paths.append(
+                    old_cover_letter_path
+                )
+
+        # ── Update Professional Links ────────────
+
+        user.linkedin_url = linkedin_url
+        user.github_url = github_url
+        user.portfolio_url = portfolio_url
+
+        # ── Update Work Experience ───────────────
+
+        user.work_experience = work_experience_data
+
+        # ── Update Education ─────────────────────
+
+        user.school = school_data
+
+        # ── Update Additional Information ────────
+
+        user.extra_professional_information = (
+            extra_professional_information
+        )
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+
+        committed = True
+
+        # ── Remove Previous Documents ────────────
+
+        cleanup_settings_documents(
+            bucket,
+            old_paths
+        )
+
+        db.refresh(user)
+
+        return {
+            "message": "Application profile updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+
+        if not committed:
+
+            cleanup_settings_documents(
+                bucket,
+                uploaded_paths
+            )
+
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+
+        db.rollback()
+
+        if not committed:
+
+            cleanup_settings_documents(
+                bucket,
+                uploaded_paths
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update application profile"
+        )
+
+
+# ============================================================
+# UPDATE JOB PREFERENCES
+# ============================================================
+
+@app.patch("/settings/preferences")
+def update_settings_preferences(
+    data: PreferencesForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    # ── Validate Salary Range ────────────────────
+
+    if (
+        data.minimum_salary is not None
+        and data.maximum_salary is not None
+        and data.maximum_salary < data.minimum_salary
+    ):
+
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Maximum salary cannot be below "
+                "minimum salary."
+            )
+        )
+
+    try:
+
+        # ── Salary Preferences ───────────────────
+
+        user.minimum_salary = data.minimum_salary
+        user.maximum_salary = data.maximum_salary
+
+        # ── Availability ─────────────────────────
+
+        user.available_start_date = (
+            data.available_start_date
+        )
+
+        # ── Relocation and Travel ────────────────
+
+        user.willing_to_relocate = (
+            data.willing_to_relocate
+        )
+
+        user.willing_to_travel = (
+            data.willing_to_travel
+        )
+
+        if data.willing_to_travel is False:
+
+            user.travel_percentage = 0
+
+        elif data.willing_to_travel is True:
+
+            user.travel_percentage = (
+                data.travel_percentage
+            )
+
+        else:
+
+            user.travel_percentage = None
+
+        # ── Work Schedule Preferences ───────────
+
+        user.willing_to_work_weekends = (
+            data.willing_to_work_weekends
+        )
+
+        user.willing_to_work_evenings = (
+            data.willing_to_work_evenings
+        )
+
+        user.willing_to_work_overtime = (
+            data.willing_to_work_overtime
+        )
+
+        user.willing_to_work_holidays = (
+            data.willing_to_work_holidays
+        )
+
+        user.willing_to_work_flexible_shifts = (
+            data.willing_to_work_flexible_shifts
+        )
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Job preferences updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update job preferences"
+        )
+
+
+# ============================================================
+# UPDATE SECURITY INFORMATION
+# ============================================================
+
+@app.patch("/settings/security")
+def update_settings_security(
+    data: SecurityForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    try:
+
+        # ── Employment Eligibility ───────────────
+
+        user.us_citizen = data.us_citizen
+
+        user.us_work_authorization = (
+            data.work_authorized
+        )
+
+        user.requires_sponsorship = (
+            data.requires_sponsorship
+        )
+
+        user.requires_future_sponsorship = (
+            data.requires_future_sponsorship
+        )
+
+        # ── Employment Screening ─────────────────
+
+        user.willing_background_check = (
+            data.willing_background_check
+        )
+
+        user.willing_drug_screening = (
+            data.willing_drug_screening
+        )
+
+        user.willing_fingerprinting = (
+            data.willing_fingerprinting
+        )
+
+        # ── Government Employment ────────────────
+
+        user.interested_government_employment = (
+            data.interested_government_employment
+        )
+
+        if data.interested_government_employment:
+
+            user.government_employee = (
+                data.government_employee
+            )
+
+            user.government_contractor = (
+                data.government_contractor
+            )
+
+            user.selective_service = (
+                data.selective_service
+            )
+
+            user.veterans_preference = (
+                data.veterans_preference
+            )
+
+        else:
+
+            user.government_employee = None
+            user.government_contractor = None
+            user.selective_service = None
+            user.veterans_preference = None
+
+        # ── Security Clearance ───────────────────
+
+        user.has_security_clearance = (
+            data.has_security_clearance
+        )
+
+        if data.has_security_clearance:
+
+            user.security_clearance_level = (
+                data.security_clearance_level
+            )
+
+            user.other_security_clearance = (
+                data.other_security_clearance
+                if data.security_clearance_level == "other"
+                else None
+            )
+
+        else:
+
+            user.security_clearance_level = None
+            user.other_security_clearance = None
+
+        # ── Employment Agreements ────────────────
+
+        user.has_nda = data.has_nda
+
+        user.nda_explanation = (
+            data.nda_explanation
+            if data.has_nda
+            else None
+        )
+
+        user.has_non_compete = (
+            data.has_non_compete
+        )
+
+        user.non_compete_explanation = (
+            data.non_compete_explanation
+            if data.has_non_compete
+            else None
+        )
+
+        # ── Additional Security Information ──────
+
+        user.extra_security_information = (
+            data.extra_security_information
+        )
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Security information updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update security information"
+        )
+
+# ----------------- Email FastAPI Section ------------------
+class EmailLinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            for name, value in attrs:
+                if name == "href" and value:
+                    self.links.append(value)
+
+
+def html_to_text(html: str) -> str:
+
+    if not html:
+        return ""
+
+    soup = BeautifulSoup(html, "html.parser")
+
+    for element in soup(["script", "style", "head", "noscript"]):
+        element.decompose()
+
+    return soup.get_text(separator=" ", strip=True)
+
+
+def parse_application_email(raw_email: bytes):
+    message = BytesParser(
+        policy=policy.default
+    ).parsebytes(raw_email)
+
+    headers = [
+        {"name": name, "value": str(value)}
+        for name, value in message.raw_items()
+    ]
+
+    text_part = message.get_body(
+        preferencelist=("plain",)
+    )
+
+    html_part = message.get_body(
+        preferencelist=("html",)
+    )
+
+    body_text = text_part.get_content() if text_part else None
+    body_html = html_part.get_content() if html_part else None
+
+    # Convert HTML to plain text when no plain-text body exists.
+    if not body_text or not body_text.strip():
+
+        if body_html:
+            print("No plain-text email body. Converting HTML to text.")
+
+            body_text = html_to_text(body_html)
+
+            print(f"Extracted text length: {len(body_text)}")
+
+        else:
+            body_text = ""
+
+    links = []
+
+    if body_text:
+        links.extend(
+            re.findall(r'https?://[^\s<>"\']+', body_text)
+        )
+
+    if body_html:
+        parser = EmailLinkParser()
+        parser.feed(body_html)
+        links.extend(parser.links)
+
+    links = list(dict.fromkeys(
+        link for link in links
+        if urlparse(link).scheme.lower() in ("http", "https")
+    ))
+
+    attachments = []
+
+    for part in message.walk():
+        if part.is_multipart():
+            continue
+
+        if (
+            part.get_content_disposition() == "attachment"
+            or part.get_filename()
+        ):
+            content = part.get_payload(decode=True) or b""
+
+            attachments.append({
+                "filename": part.get_filename(),
+                "content_type": part.get_content_type(),
+                "content_id": part.get("Content-ID"),
+                "size": len(content)
+            })
+
+    return {
+        "message_id": message.get("Message-ID"),
+        "subject": str(message.get("Subject", "")),
+        "body_text": body_text,
+        "body_html": body_html,
+        "headers": headers,
+        "links": links,
+        "attachments": attachments
+    }
+
+CLOUDFLARE_EMAIL_SECRET = os.getenv("CLOUDFLARE_EMAIL_SECRET")
+EMAIL_BUCKET = "user-emails"
+MAX_EMAIL_SIZE = 25_000_000
+
+
+@app.post("/email/inbound")
+async def receive_application_email(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    # 1. Authenticate Cloudflare
+    authorization = request.headers.get("Authorization", "")
+
+    if not CLOUDFLARE_EMAIL_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Email service not configured"
+        )
+
+    expected = f"Bearer {CLOUDFLARE_EMAIL_SECRET}"
+
+    if not secrets.compare_digest(
+        authorization.encode(),
+        expected.encode()
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized"
+        )
+
+    # 2. Retrieve email information
+    sender = request.headers.get("X-Email-From")
+    recipient = request.headers.get("X-Email-To")
+    received_at_header = request.headers.get(
+        "X-Email-Received-At"
+    )
+
+    if sender is None or not recipient:
+        raise HTTPException(
+            status_code=400,
+            detail="Missing email information"
+        )
+
+    recipient = recipient.strip().lower()
+
+    try:
+        received_at = (
+            datetime.fromisoformat(
+                received_at_header.replace("Z", "+00:00")
+            )
+            if received_at_header
+            else datetime.now(timezone.utc)
+        )
+        if received_at.tzinfo is None:
+            raise ValueError("Missing timezone")
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid receipt timestamp"
+        )
+
+    # 3. Identify the user
+    user = db.query(Users).filter(
+        Users.application_email == recipient
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="Recipient not found"
+        )
+
+    user_id = user.user_id
+
+    # 4. Retrieve original email
+    buffer = bytearray()
+
+    async for chunk in request.stream():
+        if len(buffer) + len(chunk) > MAX_EMAIL_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Email exceeds size limit"
+            )
+
+        buffer.extend(chunk)
+
+    raw_email = bytes(buffer)
+
+    if not raw_email:
+        raise HTTPException(
+            status_code=400,
+            detail="Empty email"
+        )
+
+    # 5. Generate hash and check duplicates
+    content_hash = hashlib.sha256(raw_email).hexdigest()
+
+    existing_email = db.query(ApplicationEmail).filter(
+        ApplicationEmail.user_id == user_id,
+        ApplicationEmail.content_hash == content_hash
+    ).first()
+
+    if existing_email:
+        return {
+            "success": True,
+            "duplicate": True,
+            "email_id": str(existing_email.email_id)
+        }
+
+    # 6. Parse email
+    parsed_email = parse_application_email(raw_email)
+
+    email_id = uuid4()
+
+    raw_email_path = (
+        f"{user_id}/{email_id}/original.eml"
+    )
+
+    # 7. Upload original email
+    bucket = supabase.storage.from_(EMAIL_BUCKET)
+
+    bucket.upload(
+        path=raw_email_path,
+        file=raw_email,
+        file_options={
+            "content-type": "message/rfc822",
+            "upsert": "false"
+        }
+    )
+
+    # 8. Create database record
+    application_email = ApplicationEmail(
+        email_id=email_id,
+        user_id=user_id,
+        sender=sender,
+        recipient=recipient,
+        received_at=received_at,
+        raw_email_path=raw_email_path,
+        content_hash=content_hash,
+        is_read=False,
+        **parsed_email
+    )
+
+    try:
+        db.add(application_email)
+        db.commit()
+
+    except IntegrityError:
+        db.rollback()
+
+        existing_email = db.query(ApplicationEmail).filter(
+            ApplicationEmail.user_id == user_id,
+            ApplicationEmail.content_hash == content_hash
+        ).first()
+
+        bucket.remove([raw_email_path])
+
+        if existing_email:
+            return {
+                "success": True,
+                "duplicate": True,
+                "email_id": str(existing_email.email_id)
+            }
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database integrity error"
+        )
+
+    except Exception:
+        db.rollback()
+        # Retain the original object for reconciliation.
+        raise HTTPException(
+            status_code=500,
+            detail="Email storage requires reconciliation"
+        )
+
+    # 9. Confirm successful ingestion
+    return {
+        "success": True,
+        "duplicate": False,
+        "email_id": str(email_id)
+    }
+
+@app.get("/emails/account")
+def get_email_account(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    # ── Retrieve User Information ──────────────────
+    user = db.query(Users).filter(
+        Users.user_id == user_id
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    # ── Generate User Initials ─────────────────────
+    first_initial = (
+        user.first_name or ""
+    ).strip()[:1].upper()
+
+    last_initial = (
+        user.last_name or ""
+    ).strip()[:1].upper()
+
+    initials = first_initial + last_initial
+
+    # ── Return Account Information ─────────────────
+    return {
+        "email_address": user.application_email,
+        "initials": initials or "AJ"
+    }
+
+@app.get("/emails")
+def get_emails(
+    limit: int = Query(default=20, ge=1, le=50),
+    unread_only: bool = False,
+    q: str = Query(default="", max_length=250),
+    days: str = "all",
+    before_received_at: datetime | None = None,
+    before_email_id: UUID | None = None,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Retrieve User Emails ────────────────────
+        query = db.query(
+            ApplicationEmail.email_id,
+            ApplicationEmail.sender,
+            ApplicationEmail.subject,
+            ApplicationEmail.received_at,
+            ApplicationEmail.is_read,
+
+            func.left(
+                func.coalesce(
+                    ApplicationEmail.body_text, ""
+                ),
+                150
+            ).label("preview")
+
+        ).filter(
+            ApplicationEmail.user_id == user_id
+        )
+
+        # ── Unread Email Filter ─────────────────────
+        if unread_only:
+
+            query = query.filter(
+                ApplicationEmail.is_read.is_(False)
+            )
+
+        # ── Case-Insensitive Search ─────────────────
+        search = q.strip()
+
+        if search:
+
+            search = (
+                search.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+
+            search_pattern = f"%{search}%"
+
+            query = query.filter(
+                or_(
+                    ApplicationEmail.sender.ilike(
+                        search_pattern,
+                        escape="\\"
+                    ),
+                    ApplicationEmail.subject.ilike(
+                        search_pattern,
+                        escape="\\"
+                    ),
+                    ApplicationEmail.body_text.ilike(
+                        search_pattern,
+                        escape="\\"
+                    )
+                )
+            )
+
+        # ── Email Date Filter ───────────────────────
+        if days in ("7", "30"):
+
+            cutoff = (
+                datetime.now(timezone.utc)
+                - timedelta(days=int(days))
+            )
+
+            query = query.filter(
+                ApplicationEmail.received_at >= cutoff
+            )
+
+        elif days not in ("all", ""):
+
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid date filter"
+            )
+
+        # ── Validate Pagination Cursor ──────────────
+        if (
+            (before_received_at is None)
+            != (before_email_id is None)
+        ):
+
+            raise HTTPException(
+                status_code=400,
+                detail="Incomplete pagination cursor"
+            )
+
+        # ── Lazy Loading ────────────────────────────
+        if before_received_at is not None:
+
+            if before_received_at.utcoffset() is None:
+
+                raise HTTPException(
+                    status_code=400,
+                    detail="Cursor must include a timezone"
+                )
+
+            query = query.filter(
+                tuple_(
+                    ApplicationEmail.received_at,
+                    ApplicationEmail.email_id
+                ) < tuple_(
+                    before_received_at,
+                    before_email_id
+                )
+            )
+
+        # ── Sort Emails by Most Recent ──────────────
+        emails = query.order_by(
+            ApplicationEmail.received_at.desc(),
+            ApplicationEmail.email_id.desc()
+        ).limit(limit + 1).all()
+
+        # ── Determine Additional Emails ─────────────
+        has_more = len(emails) > limit
+
+        emails = emails[:limit]
+
+        # ── Generate Pagination Cursor ───────────────
+        next_cursor = None
+
+        if has_more:
+
+            last_email = emails[-1]
+
+            next_cursor = {
+                "received_at": (
+                    last_email.received_at.isoformat()
+                ),
+                "email_id": str(last_email.email_id)
+            }
+
+        # ── Format Email Information ────────────────
+        items = [
+            {
+                "email_id": str(email.email_id),
+                "sender": email.sender,
+                "subject": email.subject,
+                "preview": email.preview,
+                "received_at": email.received_at.isoformat(),
+                "is_read": email.is_read
+            }
+            for email in emails
+        ]
+
+        # ── Return Email Information ────────────────
+        return {
+            "items": items,
+            "next_cursor": next_cursor
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve emails"
+        )
+
+def sanitize_email_html(html: str) -> str:
+
+    if not html:
+        return ""
+
+    # ── Remove Unsafe HTML Elements ─────────────────
+    soup = BeautifulSoup(html, "html.parser")
+
+    for element in soup([
+        "script",
+        "iframe",
+        "object",
+        "embed",
+        "form",
+        "input",
+        "meta",
+        "link",
+        "base",
+        "svg",
+        "style"
+    ]):
+        element.decompose()
+
+    # ── Allowed HTML Elements ───────────────────────
+    allowed_tags = [
+        "html", "head", "body",
+        "div", "span", "p", "br", "hr",
+        "h1", "h2", "h3", "h4", "h5", "h6",
+        "strong", "b", "em", "i", "u",
+        "s", "small", "sub", "sup",
+        "table", "thead", "tbody", "tfoot",
+        "tr", "td", "th",
+        "ul", "ol", "li",
+        "a", "blockquote", "pre", "code",
+        "center", "font"
+    ]
+
+    # ── Allowed HTML Attributes ─────────────────────
+    allowed_attributes = {
+        "*": [
+            "style",
+            "align",
+            "valign",
+            "width",
+            "height",
+            "title",
+            "dir"
+        ],
+        "a": [
+            "href"
+        ],
+        "table": [
+            "border",
+            "cellpadding",
+            "cellspacing",
+            "bgcolor"
+        ],
+        "td": [
+            "colspan",
+            "rowspan",
+            "bgcolor"
+        ],
+        "th": [
+            "colspan",
+            "rowspan",
+            "bgcolor"
+        ],
+        "font": [
+            "color",
+            "face",
+            "size"
+        ]
+    }
+
+    # ── Allowed CSS Properties ──────────────────────
+    css_sanitizer = CSSSanitizer(
+        allowed_css_properties=[
+            "color",
+            "background-color",
+            "font-family",
+            "font-size",
+            "font-weight",
+            "font-style",
+            "line-height",
+            "text-align",
+            "text-decoration",
+            "text-transform",
+            "vertical-align",
+            "letter-spacing",
+            "width",
+            "height",
+            "max-width",
+            "min-width",
+            "padding",
+            "padding-top",
+            "padding-bottom",
+            "padding-left",
+            "padding-right",
+            "margin",
+            "margin-top",
+            "margin-bottom",
+            "margin-left",
+            "margin-right",
+            "border",
+            "border-color",
+            "border-width",
+            "border-style",
+            "border-radius",
+            "border-collapse",
+            "border-spacing",
+            "white-space",
+            "word-break",
+            "overflow-wrap",
+            "display"
+        ]
+    )
+
+    # ── Sanitize Email HTML ─────────────────────────
+    safe_html = bleach.clean(
+        str(soup),
+        tags=allowed_tags,
+        attributes=allowed_attributes,
+        protocols=["http", "https", "mailto"],
+        css_sanitizer=css_sanitizer,
+        strip=True,
+        strip_comments=True
+    )
+
+    return safe_html
+
+@app.get("/emails/{email_id}")
+def get_full_email(
+    email_id: UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    # ── Retrieve Email Information ──────────────────
+    email = db.query(
+        ApplicationEmail.email_id,
+        ApplicationEmail.sender,
+        ApplicationEmail.recipient,
+        ApplicationEmail.received_at,
+        ApplicationEmail.is_read,
+        ApplicationEmail.raw_email_path
+    ).filter(
+        ApplicationEmail.email_id == email_id,
+        ApplicationEmail.user_id == user_id
+    ).first()
+
+    if not email:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Email not found"
+        )
+
+    try:
+
+        # ── Download Original Email From Storage ────
+        raw_email = supabase.storage.from_(
+            EMAIL_BUCKET
+        ).download(
+            email.raw_email_path
+        )
+
+        # ── Validate Downloaded Email ───────────────
+        if not raw_email:
+
+            raise HTTPException(
+                status_code=500,
+                detail="Unable to retrieve original email"
+            )
+
+        # ── Parse Original Email ────────────────────
+        parsed_email = parse_application_email(
+            raw_email
+        )
+
+        # ── Sanitize Email HTML ─────────────────────
+        safe_body_html = sanitize_email_html(
+            parsed_email.get("body_html") or ""
+        )
+
+        # ── Return Complete Email Information ───────
+        return {
+            "email_id": str(email.email_id),
+
+            "message_id": parsed_email.get(
+                "message_id"
+            ),
+
+            "sender": email.sender,
+
+            "recipient": email.recipient,
+
+            "subject": parsed_email.get(
+                "subject"
+            ),
+
+            "body_text": parsed_email.get(
+                "body_text"
+            ),
+
+            "safe_body_html": safe_body_html,
+
+            "headers": parsed_email.get(
+                "headers", []
+            ),
+
+            "links": parsed_email.get(
+                "links", []
+            ),
+
+            "attachments": parsed_email.get(
+                "attachments", []
+            ),
+
+            "received_at": (
+                email.received_at.isoformat()
+            ),
+
+            "is_read": email.is_read
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve full email"
+        )
+
+class EmailReadForm(BaseModel):
+
+    is_read: bool
+
+
+@app.patch("/emails/{email_id}/read")
+def update_email_read_status(
+    email_id: UUID,
+    data: EmailReadForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Retrieve User Email ──────────────────────
+        email = db.query(ApplicationEmail).filter(
+            ApplicationEmail.email_id == email_id,
+            ApplicationEmail.user_id == user_id
+        ).first()
+
+        if not email:
+
+            raise HTTPException(
+                status_code=404,
+                detail="Email not found"
+            )
+
+        # ── Update Email Read Status ────────────────
+        email.is_read = data.is_read
+
+        # ── Save Changes ───────────────────────────
+        db.commit()
+
+        # ── Return Updated Email Status ─────────────
+        return {
+            "message": "Email status updated successfully",
+            "email_id": str(email_id),
+            "is_read": data.is_read
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update email status"
+        )
+
+
+# ============================================================
+# WORKER FASTAPI SECTION
+# ============================================================
+
+WORKER_API_SECRET = os.getenv("WORKER_API_SECRET")
+
+MAX_APPLICATION_ATTEMPTS = 3
+MAX_CONSECUTIVE_JOB_FAILURES = 50
+
+WORKER_LEASE_SECONDS = 300
+
+APPLICATION_RETRY_DELAYS = {
+    1: 300,
+    2: 900
+}
+
+
+# ============================================================
+# WORKER AUTHENTICATION
+# ============================================================
+
+# ============================================================
+# WORKER REQUEST MODELS
+# ============================================================
+
+class WorkerClaimForm(BaseModel):
+
+    worker_id: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+
+class WorkerAssignmentForm(BaseModel):
+
+    user_id: str
+    job_id: UUID
+    claim_token: UUID
+
+    worker_id: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+
+class WorkerResultForm(WorkerAssignmentForm):
+
+    success: bool
+    error: str | None = None
+
+def authenticate_worker(request: Request):
+
+    authorization = request.headers.get(
+        "Authorization", ""
+    )
+
+    if not WORKER_API_SECRET:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Worker service not configured"
+        )
+
+    expected = f"Bearer {WORKER_API_SECRET}"
+
+    if not secrets.compare_digest(
+        authorization.encode(),
+        expected.encode()
+    ):
+
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized worker"
+        )
+
+# ============================================================
+# CLAIM NEXT APPLICATION
+# ============================================================
+
+@app.post("/worker/claim")
+def claim_application(
+    data: WorkerClaimForm,
+    authenticated: None = Depends(authenticate_worker),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Current Database Time ────────────────────
+
+        current_time = db.query(func.now()).scalar()
+
+        # ── Retrieve Oldest Available Application ────
+
+        result = db.query(
+            ApplicationQueue,
+            Jobs,
+            UserJobs
+        ).join(
+            Jobs,
+            Jobs.job_id == ApplicationQueue.job_id
+        ).join(
+            UserJobs,
+            (
+                UserJobs.user_id == ApplicationQueue.user_id
+            ) & (
+                UserJobs.job_id == ApplicationQueue.job_id
+            )
+        ).filter(
+            Jobs.is_active.is_(True),
+            UserJobs.status == "queued",
+            ApplicationQueue.attempt_count < MAX_APPLICATION_ATTEMPTS,
+            ApplicationQueue.next_attempt_at <= current_time,
+            ApplicationQueue.claim_token.is_(None)
+        ).order_by(
+            ApplicationQueue.queued_at.asc(),
+            ApplicationQueue.user_id.asc(),
+            ApplicationQueue.job_id.asc()
+        ).with_for_update(
+            of=ApplicationQueue,
+            skip_locked=True
+        ).first()
+
+        # ── No Available Applications ────────────────
+
+        if result is None:
+
+            db.rollback()
+
+            return Response(status_code=204)
+
+        application, job, user_job = result
+
+        # ── Assign Application to Worker ─────────────
+
+        application.worker_id = data.worker_id
+        application.claim_token = uuid4()
+
+        application.locked_until = (
+            current_time
+            + timedelta(seconds=WORKER_LEASE_SECONDS)
+        )
+
+        # ── Update Application Attempts ──────────────
+
+        application.attempt_count += 1
+
+        if application.first_attempt_at is None:
+
+            application.first_attempt_at = current_time
+
+        application.last_attempt_at = current_time
+
+        # ── Update Permanent Application History ─────
+
+        user_job.attempt_count = (
+            application.attempt_count
+        )
+
+        user_job.first_attempt_at = (
+            application.first_attempt_at
+        )
+
+        user_job.last_attempt_at = (
+            application.last_attempt_at
+        )
+
+        # ── Prepare Application Information ──────────
+
+        application_data = {
+            "user_id": application.user_id,
+            "job_id": str(application.job_id),
+            "company_name": job.company_name,
+            "company_position": job.company_position,
+            "url": job.url,
+            "attempt_count": application.attempt_count,
+            "claim_token": str(application.claim_token),
+            "worker_id": application.worker_id
+        }
+
+        # ── Save Worker Assignment ───────────────────
+
+        db.commit()
+
+        return application_data
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to claim application"
+        )
+
+# ============================================================
+# WORKER HEARTBEAT
+# ============================================================
+
+@app.post("/worker/heartbeat")
+def worker_heartbeat(
+    data: WorkerAssignmentForm,
+    authenticated: None = Depends(authenticate_worker),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Retrieve Worker Assignment ───────────────
+
+        application = db.query(
+            ApplicationQueue
+        ).filter(
+            ApplicationQueue.user_id == data.user_id,
+            ApplicationQueue.job_id == data.job_id,
+            ApplicationQueue.worker_id == data.worker_id,
+            ApplicationQueue.claim_token == data.claim_token
+        ).with_for_update().first()
+
+        if not application:
+
+            raise HTTPException(
+                status_code=409,
+                detail="Invalid worker assignment"
+            )
+
+        # ── Extend Worker Lease ──────────────────────
+
+        current_time = db.query(func.now()).scalar()
+
+        application.locked_until = (
+            current_time
+            + timedelta(seconds=WORKER_LEASE_SECONDS)
+        )
+
+        locked_until = application.locked_until.isoformat()
+
+        db.commit()
+
+        return {
+            "success": True,
+            "locked_until": locked_until
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update worker heartbeat"
+        )
+
+# ============================================================
+# PROCESS APPLICATION RESULT
+# ============================================================
+
+@app.post("/worker/result")
+def process_application_result(
+    data: WorkerResultForm,
+    authenticated: None = Depends(authenticate_worker),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Prevent Duplicate Result Processing ──────
+
+        existing_result = db.execute(
+            text("""
+                INSERT INTO public.application_attempt_results (
+                    claim_token,
+                    user_id,
+                    job_id,
+                    worker_id,
+                    success,
+                    error
+                )
+                VALUES (
+                    :claim_token,
+                    :user_id,
+                    :job_id,
+                    :worker_id,
+                    :success,
+                    :error
+                )
+                ON CONFLICT (claim_token)
+                DO NOTHING
+                RETURNING claim_token
+            """),
+            {
+                "claim_token": data.claim_token,
+                "user_id": data.user_id,
+                "job_id": data.job_id,
+                "worker_id": data.worker_id,
+                "success": data.success,
+                "error": data.error
+            }
+        ).first()
+
+        if existing_result is None:
+
+            previous_result = db.execute(
+                text("""
+                    SELECT user_id, job_id, worker_id,
+                           success, error
+                    FROM public.application_attempt_results
+                    WHERE claim_token = :claim_token
+                """),
+                {
+                    "claim_token": data.claim_token
+                }
+            ).mappings().first()
+
+            if (
+                previous_result is None
+                or previous_result["user_id"] != data.user_id
+                or previous_result["job_id"] != data.job_id
+                or previous_result["worker_id"] != data.worker_id
+                or previous_result["success"] != data.success
+                or previous_result["error"] != data.error
+            ):
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="Conflicting application result"
+                )
+
+            db.rollback()
+
+            return {
+                "success": True,
+                "duplicate": True
+            }
+
+        # ── Retrieve Worker Assignment ───────────────
+
+        application = db.query(
+            ApplicationQueue
+        ).filter(
+            ApplicationQueue.user_id == data.user_id,
+            ApplicationQueue.job_id == data.job_id,
+            ApplicationQueue.worker_id == data.worker_id,
+            ApplicationQueue.claim_token == data.claim_token
+        ).with_for_update().first()
+
+        if not application:
+
+            raise HTTPException(
+                status_code=409,
+                detail="Invalid worker assignment"
+            )
+
+        # ── Retrieve Job ─────────────────────────────
+
+        job = db.query(Jobs).filter(
+            Jobs.job_id == data.job_id
+        ).with_for_update().first()
+
+        # ── Retrieve Permanent Application Record ────
+
+        user_job = db.query(UserJobs).filter(
+            UserJobs.user_id == data.user_id,
+            UserJobs.job_id == data.job_id
+        ).with_for_update().first()
+
+        if not job or not user_job:
+
+            raise HTTPException(
+                status_code=404,
+                detail="Application record not found"
+            )
+
+        current_time = db.query(func.now()).scalar()
+
+        # ── Update Permanent Attempt History ─────────
+
+        user_job.attempt_count = application.attempt_count
+
+        user_job.first_attempt_at = (
+            application.first_attempt_at
+        )
+
+        user_job.last_attempt_at = (
+            application.last_attempt_at
+        )
+
+        user_job.last_error = data.error
+
+        # ── Successful Application ──────────────────
+
+        if data.success:
+
+            user_job.status = "submitted"
+            user_job.submitted_at = current_time
+            user_job.rejection_reason = None
+            user_job.last_error = None
+
+            job.consecutive_failed_attempts = 0
+            job.successful_applications += 1
+
+            db.delete(application)
+
+            application_status = "submitted"
+
+        # ── Failed Application ──────────────────────
+
+        else:
+
+            application.last_error = data.error
+
+            job.consecutive_failed_attempts += 1
+            job.total_failed_attempts += 1
+
+            # ── Check Global Job Failure Limit ───────
+
+            if (
+                job.is_active
+                and job.consecutive_failed_attempts
+                >= MAX_CONSECUTIVE_JOB_FAILURES
+            ):
+
+                job.is_active = False
+                job.deactivated_at = current_time
+
+                job.deactivation_reason = (
+                    "max_consecutive_failures"
+                )
+
+            # ── Check Individual Application Limit ───
+
+            if (
+                application.attempt_count
+                >= MAX_APPLICATION_ATTEMPTS
+                or not job.is_active
+            ):
+
+                user_job.status = "rejected"
+
+                user_job.rejection_reason = (
+                    "job_inactive"
+                    if not job.is_active
+                    else "application_failed"
+                )
+
+                db.delete(application)
+
+                application_status = "rejected"
+
+            # ── Schedule Another Attempt ─────────────
+
+            else:
+
+                retry_delay = APPLICATION_RETRY_DELAYS[
+                    application.attempt_count
+                ]
+
+                application.next_attempt_at = (
+                    current_time
+                    + timedelta(seconds=retry_delay)
+                )
+
+                application.worker_id = None
+                application.claim_token = None
+                application.locked_until = None
+
+                user_job.status = "queued"
+
+                application_status = "queued"
+
+        # ── Prepare Result Information ───────────────
+
+        result = {
+            "success": True,
+            "application_status": application_status,
+            "attempt_count": user_job.attempt_count,
+            "job_is_active": job.is_active,
+            "consecutive_failed_attempts": (
+                job.consecutive_failed_attempts
+            ),
+            "total_failed_attempts": (
+                job.total_failed_attempts
+            ),
+            "successful_applications": (
+                job.successful_applications
+            )
+        }
+
+        # ── Save All Changes ────────────────────────
+
+        db.commit()
+
+        return result
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process application result"
+        )
+
+# ── Format Worker Application ────────────────────────
+
+def format_worker_application(application, job):
+
+    return {
+        "user_id": application.user_id,
+        "job_id": str(application.job_id),
+        "company_name": job.company_name,
+        "company_position": job.company_position,
+        "url": job.url,
+        "attempt_count": application.attempt_count,
+        "claim_token": str(application.claim_token),
+        "worker_id": application.worker_id
+    }
+
+
+# ── Claim Application ────────────────────────────────
+
+@app.post("/worker/claim")
+def claim_application(
+    data: WorkerClaimForm,
+    authenticated: None = Depends(authenticate_worker),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # Serialize claim requests for the same worker.
+
+        db.execute(
+            text("""
+                SELECT pg_advisory_xact_lock(
+                    hashtextextended(:worker_id, 0)
+                )
+            """),
+            {"worker_id": data.worker_id}
+        )
+
+        # Check whether this worker already has an application.
+
+        existing_assignment = (
+            db.query(ApplicationQueue, Jobs)
+            .join(
+                Jobs,
+                Jobs.job_id == ApplicationQueue.job_id
+            )
+            .filter(
+                ApplicationQueue.worker_id == data.worker_id,
+                ApplicationQueue.claim_token.is_not(None)
+            )
+            .first()
+        )
+
+        if existing_assignment is not None:
+
+            application, job = existing_assignment
+
+            application_data = format_worker_application(
+                application,
+                job
+            )
+
+            db.commit()
+
+            print(
+                f"Returning existing assignment to "
+                f"{data.worker_id}"
+            )
+
+            return application_data
+
+        # Retrieve current database time.
+
+        current_time = db.query(func.now()).scalar()
+
+        # Retrieve the next available application.
+
+        result = (
+            db.query(ApplicationQueue, Jobs, UserJobs)
+            .join(
+                Jobs,
+                Jobs.job_id == ApplicationQueue.job_id
+            )
+            .join(
+                UserJobs,
+                (
+                    UserJobs.user_id ==
+                    ApplicationQueue.user_id
+                ) & (
+                    UserJobs.job_id ==
+                    ApplicationQueue.job_id
+                )
+            )
+            .filter(
+                Jobs.is_active.is_(True),
+                UserJobs.status == "queued",
+                ApplicationQueue.attempt_count <
+                MAX_APPLICATION_ATTEMPTS,
+                ApplicationQueue.next_attempt_at <= current_time,
+                ApplicationQueue.claim_token.is_(None)
+            )
+            .order_by(
+                ApplicationQueue.queued_at.asc(),
+                ApplicationQueue.user_id.asc(),
+                ApplicationQueue.job_id.asc()
+            )
+            .with_for_update(
+                of=ApplicationQueue,
+                skip_locked=True
+            )
+            .first()
+        )
+
+        # No applications available.
+
+        if result is None:
+
+            db.rollback()
+
+            return Response(status_code=204)
+
+        application, job, user_job = result
+
+        # Assign the application to this worker.
+
+        application.worker_id = data.worker_id
+        application.claim_token = uuid4()
+
+        # No heartbeat or automatic lock expiration.
+
+        application.locked_until = None
+
+        # Record the new attempt.
+
+        application.attempt_count += 1
+
+        if application.first_attempt_at is None:
+
+            application.first_attempt_at = current_time
+
+        application.last_attempt_at = current_time
+
+        # Synchronize permanent application history.
+
+        user_job.attempt_count = application.attempt_count
+        user_job.first_attempt_at = application.first_attempt_at
+        user_job.last_attempt_at = application.last_attempt_at
+
+        # Prepare the response.
+
+        application_data = format_worker_application(
+            application,
+            job
+        )
+
+        # Save all changes.
+
+        db.commit()
+
+        print(
+            f"New application assigned to "
+            f"{data.worker_id}"
+        )
+
+        return application_data
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to claim application"
+        )
+
+# ── Refund Application Swipe ────────────────────────
+
+def refund_application_swipe(db, user_job, current_time):
+
+    # Prevent duplicate refunds.
+
+    if user_job.swipe_refunded_at is not None:
+
+        return False
+
+    # No allowance assigned to this application.
+
+    if user_job.allowance_id is None:
+
+        return False
+
+    allowance = (
+        db.query(UserApplicationAllowances)
+        .filter(
+            UserApplicationAllowances.allowance_id ==
+            user_job.allowance_id
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if allowance is None:
+
+        return False
+
+    # Refund the swipe.
+
+    allowance.swipes_refunded += 1
+
+    user_job.refund_allowance_id = allowance.allowance_id
+    user_job.swipe_refunded_at = current_time
+
+    return True
+
+# ── Process Application Result ──────────────────────
+
+@app.post("/worker/result")
+def process_application_result(
+    data: WorkerResultForm,
+    authenticated: None = Depends(authenticate_worker),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Prevent Duplicate Result Processing ───────
+
+        existing_result = db.execute(
+            text("""
+                INSERT INTO public.application_attempt_results (
+                    claim_token,
+                    user_id,
+                    job_id,
+                    worker_id,
+                    success,
+                    error
+                )
+                VALUES (
+                    :claim_token,
+                    :user_id,
+                    :job_id,
+                    :worker_id,
+                    :success,
+                    :error
+                )
+                ON CONFLICT (claim_token)
+                DO NOTHING
+                RETURNING claim_token
+            """),
+            {
+                "claim_token": data.claim_token,
+                "user_id": data.user_id,
+                "job_id": data.job_id,
+                "worker_id": data.worker_id,
+                "success": data.success,
+                "error": data.error
+            }
+        ).first()
+
+        # This attempt has already been processed.
+
+        if existing_result is None:
+
+            previous_result = (
+                db.query(ApplicationAttemptResults)
+                .filter(
+                    ApplicationAttemptResults.claim_token ==
+                    data.claim_token
+                )
+                .first()
+            )
+
+            # Verify that the repeated result matches.
+
+            if (
+                previous_result is None
+                or previous_result.user_id != data.user_id
+                or previous_result.job_id != data.job_id
+                or previous_result.worker_id != data.worker_id
+                or previous_result.success != data.success
+                or previous_result.error != data.error
+            ):
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="Conflicting application result"
+                )
+
+            db.rollback()
+
+            return {
+                "success": True,
+                "duplicate": True
+            }
+
+        # ── Retrieve Job ─────────────────────────────
+
+        job = (
+            db.query(Jobs)
+            .filter(
+                Jobs.job_id == data.job_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if job is None:
+
+            raise HTTPException(
+                status_code=404,
+                detail="Job not found"
+            )
+
+        # ── Verify Worker Assignment ─────────────────
+
+        application = (
+            db.query(ApplicationQueue)
+            .filter(
+                ApplicationQueue.user_id == data.user_id,
+                ApplicationQueue.job_id == data.job_id,
+                ApplicationQueue.worker_id == data.worker_id,
+                ApplicationQueue.claim_token == data.claim_token
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if application is None:
+
+            raise HTTPException(
+                status_code=409,
+                detail="Invalid worker assignment"
+            )
+
+        # ── Retrieve User Application ────────────────
+
+        user_job = (
+            db.query(UserJobs)
+            .filter(
+                UserJobs.user_id == data.user_id,
+                UserJobs.job_id == data.job_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if user_job is None:
+
+            raise HTTPException(
+                status_code=404,
+                detail="User application not found"
+            )
+
+        if user_job.status != "queued":
+
+            raise HTTPException(
+                status_code=409,
+                detail="Application is no longer queued"
+            )
+
+        current_time = db.query(func.now()).scalar()
+
+        # ── Synchronize Application History ──────────
+
+        user_job.attempt_count = application.attempt_count
+        user_job.first_attempt_at = application.first_attempt_at
+        user_job.last_attempt_at = application.last_attempt_at
+        user_job.last_error = data.error
+
+        swipe_refunded = False
+        inactive_applications_removed = 0
+
+        # ── Successful Application ──────────────────
+
+        if data.success:
+
+            # Update user_jobs.
+
+            user_job.status = "submitted"
+            user_job.submitted_at = current_time
+            user_job.rejection_reason = None
+            user_job.last_error = None
+            user_job.next_attempt_at = None
+
+            # Update jobs.
+
+            job.successful_applications += 1
+            job.consecutive_failed_attempts = 0
+
+            # Remove from application_queue.
+
+            db.delete(application)
+
+            application_status = "submitted"
+
+        # ── Failed Application ──────────────────────
+
+        else:
+
+            # Record the failed attempt.
+
+            application.last_error = data.error
+
+            # Update global job counters.
+
+            job.consecutive_failed_attempts += 1
+            job.total_failed_attempts += 1
+
+            # ── Deactivate Unreliable Job ─────────────
+
+            if (
+                job.is_active
+                and job.consecutive_failed_attempts >=
+                MAX_CONSECUTIVE_JOB_FAILURES
+            ):
+
+                job.is_active = False
+                job.deactivated_at = current_time
+
+                job.deactivation_reason = (
+                    "max_consecutive_failures"
+                )
+
+            # ── Permanently Failed Application ───────
+
+            if (
+                application.attempt_count >=
+                MAX_APPLICATION_ATTEMPTS
+                or not job.is_active
+            ):
+
+                user_job.status = "rejected"
+                user_job.next_attempt_at = None
+
+                if not job.is_active:
+
+                    user_job.rejection_reason = "job_inactive"
+
+                else:
+
+                    user_job.rejection_reason = (
+                        "application_failed"
+                    )
+
+                # Refund the user's swipe.
+
+                swipe_refunded = refund_application_swipe(
+                    db=db,
+                    user_job=user_job,
+                    current_time=current_time
+                )
+
+                # Remove from application_queue.
+
+                db.delete(application)
+
+                application_status = "rejected"
+
+            # ── Schedule Another Attempt ─────────────
+
+            else:
+
+                retry_delay = APPLICATION_RETRY_DELAYS[
+                    application.attempt_count
+                ]
+
+                next_attempt_at = (
+                    current_time +
+                    timedelta(seconds=retry_delay)
+                )
+
+                # Schedule retry.
+
+                application.next_attempt_at = next_attempt_at
+
+                # Release worker assignment.
+
+                application.worker_id = None
+                application.claim_token = None
+                application.locked_until = None
+
+                # Update user_jobs.
+
+                user_job.status = "queued"
+                user_job.next_attempt_at = next_attempt_at
+
+                application_status = "queued"
+
+        # ── Clean Up Inactive Job Applications ───────
+
+        if not job.is_active:
+
+            db.flush()
+
+            inactive_applications = (
+                db.query(ApplicationQueue, UserJobs)
+                .join(
+                    UserJobs,
+                    (
+                        UserJobs.user_id ==
+                        ApplicationQueue.user_id
+                    ) & (
+                        UserJobs.job_id ==
+                        ApplicationQueue.job_id
+                    )
+                )
+                .filter(
+                    ApplicationQueue.job_id == job.job_id,
+                    ApplicationQueue.claim_token.is_(None),
+                    UserJobs.status == "queued"
+                )
+                .order_by(
+                    ApplicationQueue.user_id.asc()
+                )
+                .with_for_update(
+                    of=(ApplicationQueue, UserJobs)
+                )
+                .all()
+            )
+
+            for queued_application, queued_user_job in (
+                inactive_applications
+            ):
+
+                # Reject the queued application.
+
+                queued_user_job.status = "rejected"
+
+                queued_user_job.rejection_reason = (
+                    "job_inactive"
+                )
+
+                queued_user_job.next_attempt_at = None
+
+                # Refund the user's swipe.
+
+                refund_application_swipe(
+                    db=db,
+                    user_job=queued_user_job,
+                    current_time=current_time
+                )
+
+                # Remove from application_queue.
+
+                db.delete(queued_application)
+
+                inactive_applications_removed += 1
+
+        # ── Prepare Response ─────────────────────────
+
+        result = {
+            "success": True,
+            "duplicate": False,
+            "application_status": application_status,
+            "attempt_count": user_job.attempt_count,
+            "swipe_refunded": swipe_refunded,
+            "job_is_active": job.is_active,
+            "consecutive_failed_attempts": (
+                job.consecutive_failed_attempts
+            ),
+            "total_failed_attempts": (
+                job.total_failed_attempts
+            ),
+            "successful_applications": (
+                job.successful_applications
+            ),
+            "inactive_applications_removed": (
+                inactive_applications_removed
+            )
+        }
+
+        # ── Commit All Database Changes ──────────────
+
+        db.commit()
+
+        print("==============================================")
+        print("Application result successfully processed")
+        print(f"Worker: {data.worker_id}")
+        print(f"User ID: {data.user_id}")
+        print(f"Job ID: {data.job_id}")
+        print(f"Result: {result}")
+        print("==============================================")
+
+        return result
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process application result"
+        )
