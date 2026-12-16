@@ -1509,7 +1509,7 @@ def decide_page(state: ApplicationState):
     decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
-    image.show()
+    # image.show()
     state = refresh_application_emails_process(state=state)
 
     exit = "4. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank , (this should almost never be used)."
@@ -1962,7 +1962,7 @@ def answser_question_process(state: ApplicationState):
         decoded_bytes2 = base64.b64decode(encoded_bytes2.encode("utf-8"))
         buffer = io.BytesIO(decoded_bytes2)
         image = Image.open(buffer)
-        image.show()
+        # image.show()
         page_elements = []
         state = refresh_application_emails_process(state=state)
         print(f"user emails: {state["user_profile"]["user_emails"]}")
@@ -2232,7 +2232,7 @@ def review_answer_question_process(state: ApplicationState, all_text: list[str],
     decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
-    image.show()
+    # image.show()
     user_emails = state["user_profile"]["user_emails"] or []
 
     if len(previous_encoded_bytes) > 1:
@@ -3315,19 +3315,20 @@ def execute_action(current_answer: list, current_box: dict, full_page_width: int
         return state
 
     elif action == "fill":
+        page.mouse.click(page_x, page_y)
+        new_page_count = len(context.pages)
+        if new_page_count > page_count:
+            all_pages = context.pages
+            all_pages[-1].close()
+        time.sleep(0.01)
         action_text = current_answer[2] if len(current_answer ) > 2 else None
         if not action_text:
             action_text = ""
         for i in range(500):
             page.keyboard.press("ArrowRight")
+        time.sleep(0.01)
         for i in range(500):
             page.keyboard.press("Backspace")
-        page.mouse.click(page_x, page_y)
-        time.sleep(0.01)
-        new_page_count = len(context.pages)
-        if new_page_count > page_count:
-            all_pages = context.pages
-            all_pages[-1].close()
         time.sleep(0.01)
         encoded_bytes, old_page_width, old_page_height = screenshot_process(state=state)
         do_not_use_bytes, boxes_details, do_not_use1, do_not_use2 = omniparser_process(state=state)
@@ -4526,7 +4527,7 @@ def check_used_enter(
     decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
-    image.show()
+    # image.show()
 
     page.keyboard.press("Enter")
     time.sleep(4)
@@ -4571,7 +4572,7 @@ def check_used_enter(
     decoded_bytes = base64.b64decode(encoded_bytes2.encode("utf-8"))
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
-    image.show()
+    # image.show()
 
     page_elements = []
 
@@ -12380,7 +12381,7 @@ def extra_steps_process(current_answer: list, old_encoded_bytes: str, old_boxes_
     print("------------------------------------------------------------------------------------------------------------")
     time.sleep(5)
     pyautogui_image = pyautogui.screenshot(region=(10, 40, old_page_width, 910))
-    pyautogui_image.show()
+    # pyautogui_image.show()
     buffer = io.BytesIO()
     pyautogui_image.save(buffer, format="PNG")
     pyautogui_bytes = buffer.getvalue()
@@ -16764,7 +16765,7 @@ def search_process(current_answer: list[str], list_text: list[str], old_encoded_
 
         decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
         image1 = Image.open(io.BytesIO(decoded_bytes))
-        image1.show()
+        # image1.show()
 
         full_page_width2, full_page_height2 = image1.size
 
@@ -17693,7 +17694,7 @@ def click_and_view_process(current_questions: list, state: ApplicationState):
         decoded_bytes = base64.b64decode(encoded_bytes2.encode("utf-8"))
         buffer = io.BytesIO(decoded_bytes)
         image = Image.open(buffer)
-        image.show()
+        # image.show()
 
         # Convert the OmniParser results into the smaller format
         # that will be sent to the AI.
@@ -18279,7 +18280,6 @@ def load_user(state: ApplicationState):
             "company_name": state.get("company_name"),
             "company_position": state.get("company_position"),
             "user_emails": [],
-            "has_account": False
         }
 
     print("User profile successfully loaded.")

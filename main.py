@@ -56,7 +56,17 @@ import json
 import pdfplumber
 from docx import Document
 
+from cryptography.fernet import Fernet
+
 load_dotenv()
+
+def encrypt_application_password(password: str) -> str:
+    cipher = Fernet(
+        os.environ["APPLICATION_PASSWORD_ENCRYPTION_KEY"].encode()
+    )
+
+    return cipher.encrypt(password.encode()).decode()
+
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
@@ -854,6 +864,37 @@ def generate_application_email(
 
     return application_email
 
+import secrets
+import string
+
+def generate_application_password(length: int) -> str:
+    if length not in (12, 24):
+        raise ValueError("Password length must be 12 or 24")
+
+    uppercase = string.ascii_uppercase
+    lowercase = string.ascii_lowercase
+    numbers = string.digits
+    special = "!@#$%&*"
+
+    all_characters = uppercase + lowercase + numbers + special
+
+    first_character = secrets.choice(uppercase)
+
+    remaining = [
+        secrets.choice(lowercase),
+        secrets.choice(numbers),
+        secrets.choice(special)
+    ]
+
+    remaining.extend(
+        secrets.choice(all_characters)
+        for _ in range(length - 4)
+    )
+
+    secrets.SystemRandom().shuffle(remaining)
+
+    return first_character + "".join(remaining)
+
 @app.post("/complete-details")
 def process_details(
     data: DetailsForm,
@@ -897,6 +938,22 @@ def process_details(
                 db=db
             )
 
+        # ── Generate 12-Character Password ──────────
+        if not user.application_password_12:
+            user.application_password_12 = (
+                encrypt_application_password(
+                    generate_application_password(12)
+                )
+            )
+
+        # ── Generate 24-Character Password ──────────
+        if not user.application_password_24:
+            user.application_password_24 = (
+                encrypt_application_password(
+                    generate_application_password(24)
+                )
+            )
+
         # ── Complete Registration ───────────────────
         user.signup_complete = True
 
@@ -917,7 +974,7 @@ def process_details(
             status_code=500,
             detail="Unable to save details information"
         )
-
+    
 # ============================================================
 # SETTINGS FASTAPI SECTION
 # ============================================================

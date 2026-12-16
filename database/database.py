@@ -40,6 +40,8 @@ class Users(Base):
     google_sub = Column(String, nullable=False, unique=True)
     email = Column(String, unique=True, nullable=False, index=True)
     application_email = Column(Text, nullable=True)
+    application_password_12 = Column(Text, nullable=True)
+    application_password_24 = Column(Text, nullable=True)
     profile_photo_url = Column(String, nullable=True)
 
     # ── Personal Information ────────────────────────
