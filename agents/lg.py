@@ -66,12 +66,18 @@ llm = ChatOpenAI(model=MODEL_NAME, temperature=0.3, api_key=openai_key)
 llm2 = ChatOpenAI(model=MODEL_NAME2, reasoning_effort="high", api_key=openai_key)
 llm3 = ChatOpenAI(model=MODEL_NAME2, api_key=openai_key)
 
+print("QWEN API URL:", os.environ["QWEN_API_URL"])
+
+# llm2 = ChatOpenAI(model="qwen3.8:27b", base_url=os.environ["QWEN_API_URL"], api_key=os.environ["QWEN_API_KEY"], reasoning_effort="xhigh")
+
+# llm3 = ChatOpenAI(model="qwen3.8:27b",base_url=os.environ["QWEN_API_URL"],api_key=os.environ["QWEN_API_KEY"], reasoning_effor="xhigh")
+
 structured_llm = llm.with_structured_output(ClickAction, include_raw=True)
 multiple_question_llm = llm.with_structured_output(MultipleQuestion, include_raw=True)
 all_elements_llm = llm.with_structured_output(AllElements, include_raw=True)
 new_cookies_process_llm = llm.with_structured_output(NewCookiesProcess, include_raw=True)
 cookies_process_llm2 = llm2.with_structured_output(CookiesProcess, include_raw=True)
-decide_page_llm = llm.with_structured_output(DecidePage, include_raw=True)
+decide_page_llm = llm2.with_structured_output(DecidePage, include_raw=True)
 apply_process_llm = llm2.with_structured_output(ApplyProcess, include_raw=True)
 signup_process_llm = llm.with_structured_output(SignupProcess, include_raw=True)
 forms_action_llm = llm.with_structured_output(FormsAction, include_raw=True)
@@ -157,7 +163,7 @@ url = "https://trimble.wd1.myworkdayjobs.com/TrimbleCareers/job/US---TN-Knoxvill
 url = "https://cvshealth.wd1.myworkdayjobs.com/en-US/CVS_Health_Careers/job/Innovation---Technology-Internship--Software-Engineering--Data---Intelligence-Summer-2027-Undergrad_R1081114?utm_source=chatgpt.com"
 
 print(url.title)
-model_ratios = [["gpt-5.4-nano", 0.20 / 1000000, 1.25 / 1000000, 0.02 / 1000000], ["gpt-5.6-luna", 0.20 / 1000000, 1.20 / 1000000, 0.02 / 1000000], ["gpt-6-luna", 0.10 / 1000000, 0.50 / 1000000, 0.01 / 1000000]]
+model_ratios = [["gpt-5.4-nano", 0.20 / 1000000, 1.25 / 1000000, 0.02 / 1000000], ["gpt-5.6-luna", 0.20 / 1000000, 1.20 / 1000000, 0.02 / 1000000], ["gpt-6-luna", 0.10 / 1000000, 0.50 / 1000000, 0.01 / 1000000], ["qwen3.8:27b", 0.0, 0.0, 0.0]]
 
 def ai_token_tracker(new_tokens: dict, model_name: str, state: ApplicationState):
     token_check = False
@@ -1106,13 +1112,10 @@ def screenshot_process(state: ApplicationState, viewport=False):
 
     page_loaded(state=state)
 
-    print(f"viewport: {viewport}")
-    print("----------------------------------------------")
 
     # Restore our full-page viewport resizing process.
     if viewport:
 
-        print("going through viewport------------------------------------------------------------------------------------------")
 
         page_width_and_height_process(state=state)
 
@@ -1147,21 +1150,6 @@ def screenshot_process(state: ApplicationState, viewport=False):
         full_page_height * geometry["dpr"]
     )
 
-    print("--------------- SCREENSHOT DEBUG ---------------")
-
-    print(f"Screenshot width: {image_width}")
-    print(f"Screenshot height: {image_height}")
-
-    print(f"Viewport width: {full_page_width}")
-    print(f"Viewport height: {full_page_height}")
-
-    print(f"Expected screenshot width: {expected_width}")
-    print(f"Expected screenshot height: {expected_height}")
-
-    print(f"Device pixel ratio: {geometry['dpr']}")
-    print(f"Scroll X: {geometry['scrollX']}")
-    print(f"Scroll Y: {geometry['scrollY']}")
-
     if (
         image_width != expected_width
         or image_height != expected_height
@@ -1169,12 +1157,6 @@ def screenshot_process(state: ApplicationState, viewport=False):
         raise RuntimeError(
             "Screenshot dimensions do not match browser viewport"
         )
-
-    print("Screenshot dimensions verified")
-    print("------------------------------------------------")
-
-    print(f"full page width: {full_page_width}")
-    print(f"full page height: {full_page_height}")
 
     print(f"Total AI calls: {state['total_ai_calls']}")
     print(f"Total OmniParser calls: {state['total_omniparser_calls']}")
@@ -1624,7 +1606,7 @@ def decide_page(state: ApplicationState):
     decision = response["parsed"]
     new_tokens, model_name = details_process(details=details)
     action = decision["action"]
-    action_reason = decision["action_reason"]
+    action_reason = decision.get("action_reason")
     if action == "exit":
         state["leaving_reason"] = action_reason
     elif action == "wait":
@@ -2419,7 +2401,15 @@ Ex 4:
     state = refresh_application_emails_process(state=state)
     return state, decision, all_reasons, previous_encoded_bytes
 
-def action_process(ai_answers: list[list], boxes_details: list[dict], state: ApplicationState, full_page_width: int, full_page_height: int, process=None, page_count=None):
+def action_process(
+    ai_answers: list[list],
+    boxes_details: list[dict],
+    state: ApplicationState,
+    full_page_width: int,
+    full_page_height: int,
+    process=None,
+    page_count=None
+):
     page = state["current_page"]["page"]
 
     # Remove answers without a valid action
@@ -2491,12 +2481,38 @@ def action_process(ai_answers: list[list], boxes_details: list[dict], state: App
     state["click_and_view_count"] = click_and_view_count
     state["current_click_and_view_count"] = 0
 
-    for current_answer in ai_answers:
+    process_actions = {
+        "cookies",
+        "fill",
+        "delete_and_fill",
+        "delete",
+        "delete_and_click",
+        "click"
+    }
+
+    for i, current_answer in enumerate(ai_answers):
 
         action = current_answer[0] if current_answer else None
 
         if not action or action == "skip":
             continue
+
+        # Determine the next action
+        next_action = (
+            ai_answers[i + 1][0].strip().lower()
+            if i + 1 < len(ai_answers)
+            else None
+        )
+
+        # Determine process for the current action
+        current_process = process
+
+        if action in process_actions:
+            current_process = next_action != "extra_steps"
+
+        print(f"Current action: {action}")
+        print(f"Next action: {next_action}")
+        print(f"Current process: {current_process}")
 
         if action == "previous_page":
             icon = -1
@@ -2521,7 +2537,7 @@ def action_process(ai_answers: list[list], boxes_details: list[dict], state: App
             state=state,
             full_page_width=full_page_width,
             full_page_height=full_page_height,
-            process=process,
+            process=current_process,
             click_and_view_count=click_and_view_count,
             page_count=page_count
         )

@@ -908,6 +908,1111 @@ def process_details(
             detail="Unable to save details information"
         )
 
+# ============================================================
+# SETTINGS FASTAPI SECTION
+# ============================================================
+
+class SettingsPersonalForm(SignupForm):
+
+    gender: GenderInformation
+    ethnicity: EthnicityInformation
+    veteran: VeteranInformation
+    disability: DisabilityInformation
+
+
+# ============================================================
+# SETTINGS FIELD MAPPINGS
+# ============================================================
+
+SETTINGS_FIELD_MAPPINGS = {
+    "zip_code": "zipcode",
+    "work_authorized": "us_work_authorization"
+}
+
+
+# ============================================================
+# RETRIEVE SETTINGS USER
+# ============================================================
+
+def get_settings_user(
+    user_id: str,
+    db: Session,
+    lock: bool = False
+):
+
+    query = db.query(Users).filter(
+        Users.user_id == user_id
+    )
+
+    if lock:
+        query = query.with_for_update()
+
+    user = query.first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    return user
+
+
+# ============================================================
+# FORMAT USER PROFILE
+# ============================================================
+
+def format_settings_profile(user):
+
+    profile = {}
+
+    # ── Account Information ──────────────────────
+
+    profile["user_id"] = user.user_id
+    profile["email"] = user.email
+    profile["application_email"] = user.application_email
+
+    # ── Personal Information ─────────────────────
+
+    for field in SignupForm.model_fields:
+
+        database_field = SETTINGS_FIELD_MAPPINGS.get(
+            field,
+            field
+        )
+
+        profile[field] = getattr(
+            user,
+            database_field
+        )
+
+    # ── Professional Links ───────────────────────
+
+    profile["linkedin_url"] = user.linkedin_url
+    profile["github_url"] = user.github_url
+    profile["portfolio_url"] = user.portfolio_url
+
+    # ── Work Experience and Education ─────────────
+
+    profile["work_experience"] = (
+        user.work_experience or []
+    )
+
+    profile["school"] = (
+        user.school or []
+    )
+
+    # ── Resume Information ───────────────────────
+
+    profile["has_resume"] = bool(user.resume)
+
+    profile["resume_filename"] = (
+        user.resume.rsplit("/", 1)[-1]
+        if user.resume
+        else None
+    )
+
+    # ── Cover Letter Information ─────────────────
+
+    profile["has_cover_letter"] = bool(
+        user.cover_letter
+    )
+
+    profile["cover_letter_filename"] = (
+        user.cover_letter.rsplit("/", 1)[-1]
+        if user.cover_letter
+        else None
+    )
+
+    # ── Job Preferences ──────────────────────────
+
+    for field in PreferencesForm.model_fields:
+
+        profile[field] = getattr(
+            user,
+            field
+        )
+
+    # ── Security Information ─────────────────────
+
+    for field in SecurityForm.model_fields:
+
+        database_field = SETTINGS_FIELD_MAPPINGS.get(
+            field,
+            field
+        )
+
+        profile[field] = getattr(
+            user,
+            database_field
+        )
+
+    # ── Demographic Information ──────────────────
+
+    profile["gender"] = user.gender
+    profile["ethnicity"] = user.ethnicity
+    profile["veteran"] = user.veteran
+    profile["disability"] = user.disability
+
+    # ── Additional Professional Information ─────
+
+    profile["extra_professional_information"] = (
+        user.extra_professional_information
+    )
+
+    return profile
+
+
+# ============================================================
+# GET COMPLETE USER PROFILE
+# ============================================================
+
+@app.get("/settings/profile")
+def get_settings_profile(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db
+    )
+
+    return {
+        "profile": format_settings_profile(user)
+    }
+
+
+# ============================================================
+# UPDATE PERSONAL INFORMATION
+# ============================================================
+
+@app.patch("/settings/personal")
+def update_settings_personal(
+    data: SettingsPersonalForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    try:
+
+        # ── Basic Information ────────────────────
+
+        user.first_name = data.first_name
+        user.last_name = data.last_name
+        user.middle_name = data.middle_name
+        user.preferred_name = data.preferred_name
+        user.phone_number = data.phone_number
+
+        # ── Age Eligibility ──────────────────────
+
+        user.over_18 = data.over_18
+
+        # ── Residential Address ──────────────────
+
+        user.country = data.country
+        user.address_line1 = data.address_line1
+        user.address_line2 = data.address_line2
+        user.city = data.city
+        user.user_state = data.user_state
+        user.zipcode = data.zip_code
+
+        # ── Demographic Information ──────────────
+
+        user.gender = data.gender.model_dump()
+
+        user.ethnicity = data.ethnicity.model_dump()
+
+        user.veteran = data.veteran.model_dump()
+
+        user.disability = data.disability.model_dump()
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Personal information updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update personal information"
+        )
+
+
+# ============================================================
+# SETTINGS WORK EXPERIENCE MODEL
+# ============================================================
+
+class SettingsWorkExperience(BaseModel):
+
+    company: str = Field(min_length=1)
+    position: str = Field(min_length=1)
+
+    start_date: date
+    end_date: date | None = None
+
+    currently_working: bool
+
+    description: str | None = None
+
+    @model_validator(mode="after")
+    def validate_work_experience(self):
+
+        self.company = self.company.strip()
+        self.position = self.position.strip()
+
+        if not self.company or not self.position:
+
+            raise ValueError(
+                "Company and position are required."
+            )
+
+        if self.currently_working:
+
+            self.end_date = None
+
+        elif self.end_date is None:
+
+            raise ValueError(
+                "An end date is required for previous employment."
+            )
+
+        if (
+            self.end_date is not None
+            and self.end_date < self.start_date
+        ):
+
+            raise ValueError(
+                "Employment end date cannot precede the start date."
+            )
+
+        return self
+
+
+# ============================================================
+# SETTINGS EDUCATION MODEL
+# ============================================================
+
+class SettingsEducation(BaseModel):
+
+    school: str = Field(min_length=1)
+
+    degree: Literal[
+        "High School Diploma",
+        "GED",
+        "Associate Degree",
+        "Bachelor's Degree",
+        "Master's Degree",
+        "Doctorate",
+        "Professional Degree",
+        "Trade or Technical School",
+        "Other"
+    ]
+
+    major: str | None = None
+
+    start_date: date
+    end_date: date
+
+    currently_attending: bool
+
+    gpa: float | None = Field(
+        default=None,
+        ge=0
+    )
+
+    gpa_not_applicable: bool = False
+
+    @model_validator(mode="after")
+    def validate_education(self):
+
+        self.school = self.school.strip()
+
+        if not self.school:
+
+            raise ValueError(
+                "School name is required."
+            )
+
+        if self.major is not None:
+
+            self.major = self.major.strip() or None
+
+        # ── Validate Major ───────────────────────
+
+        if self.degree not in (
+            "High School Diploma",
+            "GED"
+        ):
+
+            if not self.major:
+
+                raise ValueError(
+                    "A major or field of study is required."
+                )
+
+        # ── Validate Dates ───────────────────────
+
+        if self.end_date < self.start_date:
+
+            raise ValueError(
+                "Education end date cannot precede the start date."
+            )
+
+        # ── Validate GPA ─────────────────────────
+
+        if self.gpa_not_applicable:
+
+            self.gpa = None
+
+        elif self.gpa is None:
+
+            raise ValueError(
+                "GPA is required unless it is not applicable."
+            )
+
+        return self
+
+
+# ============================================================
+# VALIDATE SETTINGS JSON ENTRIES
+# ============================================================
+
+def parse_settings_entries(
+    raw_data: str,
+    model,
+    maximum_entries: int,
+    field_name: str
+):
+
+    try:
+
+        entries = json.loads(raw_data)
+
+        if not isinstance(entries, list):
+
+            raise ValueError(
+                f"{field_name} must be a list."
+            )
+
+        if len(entries) > maximum_entries:
+
+            raise ValueError(
+                f"{field_name} cannot exceed "
+                f"{maximum_entries} entries."
+            )
+
+        return [
+            model.model_validate(entry).model_dump(
+                mode="json"
+            )
+            for entry in entries
+        ]
+
+    except ValueError as e:
+
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid {field_name}: {str(e)}"
+        )
+
+
+# ============================================================
+# VALIDATE PROFESSIONAL URL
+# ============================================================
+
+def validate_settings_url(value: str | None):
+
+    if not value:
+        return None
+
+    value = value.strip()
+
+    if not value:
+        return None
+
+    try:
+
+        parsed_url = urlparse(value)
+
+        if (
+            parsed_url.scheme not in ("http", "https")
+            or not parsed_url.hostname
+        ):
+
+            raise ValueError()
+
+    except ValueError:
+
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid professional URL"
+        )
+
+    return value
+
+
+# ============================================================
+# PROCESS REPLACEMENT DOCUMENT
+# ============================================================
+
+MAX_SETTINGS_DOCUMENT_SIZE = 5 * 1024 * 1024
+
+
+async def prepare_settings_document(
+    document: UploadFile
+):
+
+    # ── Validate Filename and Extension ──────────
+
+    filename, content_type = validate_document(
+        document.filename
+    )
+
+    # ── Read Document ────────────────────────────
+
+    document_bytes = await document.read(
+        MAX_SETTINGS_DOCUMENT_SIZE + 1
+    )
+
+    # ── Validate File Size ───────────────────────
+
+    if not document_bytes:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Documents cannot be empty"
+        )
+
+    if len(document_bytes) > MAX_SETTINGS_DOCUMENT_SIZE:
+
+        raise HTTPException(
+            status_code=413,
+            detail="Documents cannot exceed 5 MB"
+        )
+
+    # ── Extract Document Text ────────────────────
+
+    try:
+
+        document_text = extract_text(
+            document_bytes,
+            filename
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=422,
+            detail="Unable to read the uploaded document"
+        )
+
+    return {
+        "filename": filename,
+        "content_type": content_type,
+        "bytes": document_bytes,
+        "text": document_text
+    }
+
+
+# ============================================================
+# CLEAN UP DOCUMENTS
+# ============================================================
+
+def cleanup_settings_documents(
+    bucket,
+    paths: list[str]
+):
+
+    if not paths:
+        return
+
+    try:
+
+        bucket.remove(paths)
+
+    except Exception:
+
+        print(
+            "Settings document cleanup failed"
+        )
+
+        traceback.print_exc()
+
+
+# ============================================================
+# UPDATE APPLICATION PROFILE
+# ============================================================
+
+@app.patch("/settings/skill")
+async def update_settings_skill(
+    linkedin_url: str | None = Form(None),
+    github_url: str | None = Form(None),
+    portfolio_url: str | None = Form(None),
+
+    work_experience: str = Form(...),
+    school: str = Form(...),
+
+    extra_professional_information: str | None = Form(None),
+
+    resume: UploadFile | None = File(None),
+    cover_letter: UploadFile | None = File(None),
+
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    # ── Validate Professional Links ──────────────
+
+    linkedin_url = validate_settings_url(
+        linkedin_url
+    )
+
+    github_url = validate_settings_url(
+        github_url
+    )
+
+    portfolio_url = validate_settings_url(
+        portfolio_url
+    )
+
+    # ── Validate Work Experience ─────────────────
+
+    work_experience_data = parse_settings_entries(
+        raw_data=work_experience,
+        model=SettingsWorkExperience,
+        maximum_entries=7,
+        field_name="work experience"
+    )
+
+    # ── Validate Education ───────────────────────
+
+    school_data = parse_settings_entries(
+        raw_data=school,
+        model=SettingsEducation,
+        maximum_entries=7,
+        field_name="education"
+    )
+
+    # ── Validate Additional Information ──────────
+
+    if extra_professional_information:
+
+        extra_professional_information = (
+            extra_professional_information.strip()
+            or None
+        )
+
+        if (
+            extra_professional_information
+            and len(
+                extra_professional_information.split()
+            ) > 100
+        ):
+
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Additional professional information "
+                    "cannot exceed 100 words."
+                )
+            )
+
+    # ── Prepare Replacement Documents ────────────
+
+    resume_data = None
+    cover_letter_data = None
+
+    if resume is not None:
+
+        resume_data = await prepare_settings_document(
+            resume
+        )
+
+    if cover_letter is not None:
+
+        cover_letter_data = await prepare_settings_document(
+            cover_letter
+        )
+
+    # ── Retrieve User ────────────────────────────
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    bucket = supabase.storage.from_("user-files")
+
+    uploaded_paths = []
+    old_paths = []
+
+    committed = False
+
+    try:
+
+        # ── Ensure Required Documents Exist ──────
+
+        if resume_data is None and not user.resume:
+
+            raise HTTPException(
+                status_code=400,
+                detail="A resume is required"
+            )
+
+        if (
+            cover_letter_data is None
+            and not user.cover_letter
+        ):
+
+            raise HTTPException(
+                status_code=400,
+                detail="A cover letter is required"
+            )
+
+        # ── Replace Resume If Provided ───────────
+
+        if resume_data is not None:
+
+            old_resume_path = user.resume
+
+            resume_path = (
+                f"{user_id}/resume/"
+                f"{uuid4()}/"
+                f"{resume_data['filename']}"
+            )
+
+            uploaded_paths.append(resume_path)
+
+            bucket.upload(
+                path=resume_path,
+                file=resume_data["bytes"],
+                file_options={
+                    "upsert": "false",
+                    "content-type": resume_data["content_type"]
+                }
+            )
+
+            user.resume = resume_path
+
+            user.resume_text = resume_data["text"]
+
+            if (
+                old_resume_path
+                and old_resume_path.startswith(
+                    f"{user_id}/resume/"
+                )
+            ):
+
+                old_paths.append(old_resume_path)
+
+        # ── Replace Cover Letter If Provided ─────
+
+        if cover_letter_data is not None:
+
+            old_cover_letter_path = user.cover_letter
+
+            cover_letter_path = (
+                f"{user_id}/cover-letter/"
+                f"{uuid4()}/"
+                f"{cover_letter_data['filename']}"
+            )
+
+            uploaded_paths.append(
+                cover_letter_path
+            )
+
+            bucket.upload(
+                path=cover_letter_path,
+                file=cover_letter_data["bytes"],
+                file_options={
+                    "upsert": "false",
+                    "content-type": cover_letter_data["content_type"]
+                }
+            )
+
+            user.cover_letter = cover_letter_path
+
+            user.cover_letter_text = (
+                cover_letter_data["text"]
+            )
+
+            if (
+                old_cover_letter_path
+                and old_cover_letter_path.startswith(
+                    f"{user_id}/cover-letter/"
+                )
+            ):
+
+                old_paths.append(
+                    old_cover_letter_path
+                )
+
+        # ── Update Professional Links ────────────
+
+        user.linkedin_url = linkedin_url
+        user.github_url = github_url
+        user.portfolio_url = portfolio_url
+
+        # ── Update Work Experience ───────────────
+
+        user.work_experience = work_experience_data
+
+        # ── Update Education ─────────────────────
+
+        user.school = school_data
+
+        # ── Update Additional Information ────────
+
+        user.extra_professional_information = (
+            extra_professional_information
+        )
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+
+        committed = True
+
+        # ── Remove Previous Documents ────────────
+
+        cleanup_settings_documents(
+            bucket,
+            old_paths
+        )
+
+        db.refresh(user)
+
+        return {
+            "message": "Application profile updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+
+        if not committed:
+
+            cleanup_settings_documents(
+                bucket,
+                uploaded_paths
+            )
+
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+
+        db.rollback()
+
+        if not committed:
+
+            cleanup_settings_documents(
+                bucket,
+                uploaded_paths
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update application profile"
+        )
+
+
+# ============================================================
+# UPDATE JOB PREFERENCES
+# ============================================================
+
+@app.patch("/settings/preferences")
+def update_settings_preferences(
+    data: PreferencesForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    # ── Validate Salary Range ────────────────────
+
+    if (
+        data.minimum_salary is not None
+        and data.maximum_salary is not None
+        and data.maximum_salary < data.minimum_salary
+    ):
+
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Maximum salary cannot be below "
+                "minimum salary."
+            )
+        )
+
+    try:
+
+        # ── Salary Preferences ───────────────────
+
+        user.minimum_salary = data.minimum_salary
+        user.maximum_salary = data.maximum_salary
+
+        # ── Availability ─────────────────────────
+
+        user.available_start_date = (
+            data.available_start_date
+        )
+
+        # ── Relocation and Travel ────────────────
+
+        user.willing_to_relocate = (
+            data.willing_to_relocate
+        )
+
+        user.willing_to_travel = (
+            data.willing_to_travel
+        )
+
+        if data.willing_to_travel is False:
+
+            user.travel_percentage = 0
+
+        elif data.willing_to_travel is True:
+
+            user.travel_percentage = (
+                data.travel_percentage
+            )
+
+        else:
+
+            user.travel_percentage = None
+
+        # ── Work Schedule Preferences ───────────
+
+        user.willing_to_work_weekends = (
+            data.willing_to_work_weekends
+        )
+
+        user.willing_to_work_evenings = (
+            data.willing_to_work_evenings
+        )
+
+        user.willing_to_work_overtime = (
+            data.willing_to_work_overtime
+        )
+
+        user.willing_to_work_holidays = (
+            data.willing_to_work_holidays
+        )
+
+        user.willing_to_work_flexible_shifts = (
+            data.willing_to_work_flexible_shifts
+        )
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Job preferences updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update job preferences"
+        )
+
+
+# ============================================================
+# UPDATE SECURITY INFORMATION
+# ============================================================
+
+@app.patch("/settings/security")
+def update_settings_security(
+    data: SecurityForm,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    user = get_settings_user(
+        user_id=user_id,
+        db=db,
+        lock=True
+    )
+
+    try:
+
+        # ── Employment Eligibility ───────────────
+
+        user.us_citizen = data.us_citizen
+
+        user.us_work_authorization = (
+            data.work_authorized
+        )
+
+        user.requires_sponsorship = (
+            data.requires_sponsorship
+        )
+
+        user.requires_future_sponsorship = (
+            data.requires_future_sponsorship
+        )
+
+        # ── Employment Screening ─────────────────
+
+        user.willing_background_check = (
+            data.willing_background_check
+        )
+
+        user.willing_drug_screening = (
+            data.willing_drug_screening
+        )
+
+        user.willing_fingerprinting = (
+            data.willing_fingerprinting
+        )
+
+        # ── Government Employment ────────────────
+
+        user.interested_government_employment = (
+            data.interested_government_employment
+        )
+
+        if data.interested_government_employment:
+
+            user.government_employee = (
+                data.government_employee
+            )
+
+            user.government_contractor = (
+                data.government_contractor
+            )
+
+            user.selective_service = (
+                data.selective_service
+            )
+
+            user.veterans_preference = (
+                data.veterans_preference
+            )
+
+        else:
+
+            user.government_employee = None
+            user.government_contractor = None
+            user.selective_service = None
+            user.veterans_preference = None
+
+        # ── Security Clearance ───────────────────
+
+        user.has_security_clearance = (
+            data.has_security_clearance
+        )
+
+        if data.has_security_clearance:
+
+            user.security_clearance_level = (
+                data.security_clearance_level
+            )
+
+            user.other_security_clearance = (
+                data.other_security_clearance
+                if data.security_clearance_level == "other"
+                else None
+            )
+
+        else:
+
+            user.security_clearance_level = None
+            user.other_security_clearance = None
+
+        # ── Employment Agreements ────────────────
+
+        user.has_nda = data.has_nda
+
+        user.nda_explanation = (
+            data.nda_explanation
+            if data.has_nda
+            else None
+        )
+
+        user.has_non_compete = (
+            data.has_non_compete
+        )
+
+        user.non_compete_explanation = (
+            data.non_compete_explanation
+            if data.has_non_compete
+            else None
+        )
+
+        # ── Additional Security Information ──────
+
+        user.extra_security_information = (
+            data.extra_security_information
+        )
+
+        # ── Save Information ─────────────────────
+
+        db.commit()
+        db.refresh(user)
+
+        return {
+            "message": "Security information updated successfully",
+            "profile": format_settings_profile(user)
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update security information"
+        )
+
 # ----------------- Email FastAPI Section ------------------
 class EmailLinkParser(HTMLParser):
     def __init__(self):
@@ -1700,3 +2805,5 @@ def update_email_read_status(
             status_code=500,
             detail="Unable to update email status"
         )
+
+
