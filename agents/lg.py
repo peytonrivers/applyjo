@@ -16615,7 +16615,7 @@ def search_process(current_answer: list[str], list_text: list[str], old_encoded_
 
     context = state.get("context")
 
-    if len(list_text) == 0:
+    if len(list_text) == 0 or list_text is None:
         if not process:
             state = exit_process(current_answer=current_answer, state=state)
         return state
