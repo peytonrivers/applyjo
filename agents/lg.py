@@ -115,54 +115,6 @@ captcha_verification_process_llm2 = llm2.with_structured_output(CaptchaVerificat
 cloudflare_verification_process_llm2 = llm2.with_structured_output(CloudflareVerificationProcess, include_raw=True)
 quick_workable_time_process_llm2 = llm2.with_structured_output(QuickWorkableTimeProcess, include_raw=True)
 
-url = "https://www.allstate.jobs/job/23890328/software-engineering-manager-java-/"
-url = "https://www.allstate.jobs/job/23927829/software-engineer-all-levels-/"
-url = "https://testing-kohl-psi.vercel.app/"
-# url = "https://apply.deloitte.com/en_US/careers/InviteToApply?jobId=350244&source=LinkedIn"
-# url = "https://job-boards.greenhouse.io/embed/job_app?token=8003605&for=coinbase&gh_src=wvu4737r1us&gh_jid=8003605"
-url = "https://www.steelfab-inc.com/careers/software-developer-intern-charlotte-nc/?careers=Software%20Developer%20Intern%20Charlotte%20Nc&utm_source=ziprecruiter"
-url = "https://jobs.intuit.com/job/-/-/27595/100620927520?cid=job_id_click_us_swe-fs-fy27_cn_text_job_int-tm&p_sid=DDYlORb&p_uid=ejALfQGNMq&ss=paid&utm_campaign=&utm_content=pj_board&utm_medium=jobad&utm_source=indeed+organic"
-url = "https://talent.lowes.com/us/en/job/JR-02623542/Exploratory-Software-Engineering-Undergrad-Internship-Summer-2027?utm_source=617ZipRecruiterOrganic&cid=01a1f161-40bd-7568-9763-73aaeae1b8fd"
-url = "https://www.vanguardjobs.com/job/23948133/college-to-corporate-it-internship-application-development-nc-charlotte-nc/?utm_medium=%22mcloud-jobads%22&utm_campaign=Technology&utm_content=College%20to%20Corporate%20IT%20Internship-Application%20Development%20(NC)&utm_term=182781&source=Corporate_Website"
-url = "https://jobs.newellbrands.com/job/Huntersville-2027-Newell-Brands-Intern-Sales-AI-&-Analytics-Developer-Intern-Nort/1431281200/?utm_source=ZipRecruiter&utm_campaign=J2W_ZIP"
-url = "https://paypal.eightfold.ai/careers/job/274922982814?source=JobBoardIndeed-Organic"
-url = "https://jobs.lever.co/kobie/a6173028-d795-4841-b247-9fb0421b405e?source=remote.com&utm_source=chatgpt.com" #lever
-url = "https://job-boards.greenhouse.io/axs/jobs/8566918002?gh_src=xlqafhy22us&utm_source=Indeed&utm_medium=organic&utm_campaign=Indeed" #greenhouse
-# url = "https://jobs.ashbyhq.com/render/af5b6699-2e4a-47de-99f7-664baa738190/?utm_source=chatgpt.com" # ashby
-url = "https://jobs.smartrecruiters.com/WesternDigital/744000138717897?utm_source=chatgpt.com"
-url = "https://edel.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001/job/24670"
-url = "https://testing-kohl-psi.vercel.app/"
-url = "https://apply.appcast.io/jobs/59612638235/applyboard/apply?cs=t87&exch=7t&jg=7aqj&bid=q948nGl57dNhZO5Va2AQmA&sar_id=2bp4qmht&jpos=8&utm_source=chatgpt.com&utm_campaign=chatgpt_jobs&org=true&ccuid=77595988321&_abid=28&ua=4"
-url = "https://job-boards.greenhouse.io/striveworks/jobs/8002825003?utm_source=chatgpt.com"
-url = "https://visa.wd5.myworkdayjobs.com/en-US/Visa/job/Software-Engineer_REF089009W?utm_source=chatgpt.com"
-url = "https://mdtkangaroo.wd108.myworkdayjobs.com/en-US/MiniMedCareers/job/Software-Engineer-II---Mobile-Apps_R-801743?utm_source=chatgpt.com"
-url = "https://job-boards.greenhouse.io/reddit/jobs/8415553?utm_source=chatgpt.com"
-url = "https://jobs.lever.co/ro/0051c5e2-3ce3-48db-a6ca-3f06322d06c5/apply?utm_source=chatgpt.com"
-url = "https://jobs.ashbyhq.com/actcareers/40514b9d-01c4-4a7c-9ab4-5f465866536b?utm_source=chatgpt.com"
-url = "https://jobs.smartrecruiters.com/WesternDigital/744000138717897?utm_source=chatgpt.com"
-url = "https://jobs.jobvite.com/optimizely/job/o7Xaefwc?utm_source=chatgpt.com"
-url = "https://careers-rambus.icims.com/jobs/23131/principal-product-engineer/job"
-url = "https://careers.oracle.com/en/sites/jobsearch/jobs/preview/350451/?keyword=software&mode=location"
-url = "https://jobs.sap.com/en/jobs/744000160967354/sap-ixp-intern-full-stack-software-engineer/"
-url = "https://apply.deloitte.com/en_US/careers/JobDetail/Software-Engineer-Java/372155"
-url = "https://www.amazon.jobs/en/jobs/10583973/software-development-engineer?utm_source=chatgpt.com"
-url = "https://apply.careers.microsoft.com/careers?utm_source=chatgpt.com&start=0&pid=1970393556867835&sort_by=relevance&filter_profession=software+engineering"
-url = "https://boeing.wd1.myworkdayjobs.com/en-US/EXTERNAL_CAREERS/job/Associate-Software-Engineer-Developer_JR2026527316-1?utm_source=chatgpt.com"
-url = "https://motorolasolutions.wd5.myworkdayjobs.com/en-US/Careers/job/Chicago-IL/AI-Software-Engineer--Proposal-Tools-_R70918?utm_source=chatgpt.com"
-url = "https://motorolasolutions.wd5.myworkdayjobs.com/en-US/Careers/job/Chicago%2C-IL/AI-Software-Engineer--Proposal-Tools-_R70918/apply/applyManually?utm_source=chatgpt.com"
-url = "https://alkami.wd12.myworkdayjobs.com/Alkami/job/US-Remote/Sr-Software-Engineer--Activations--MANTL-_JR-000927?utm_source=chatgpt.com"
-url = "https://jobs.lever.co/ro/0051c5e2-3ce3-48db-a6ca-3f06322d06c5/apply?utm_source=chatgpt.com"
-url = "https://medtronic.wd1.myworkdayjobs.com/en-US/MedtronicCareers/job/Fridley-Minnesota-United-States-of-America/Software-Engineer_R83165-1/apply?utm_source=chatgpt.com"
-url = "https://www.google.com/about/careers/applications/jobs/results/78213568838673094-software-engineer-manager-ii-diagnostics-infrastructure?utm_source=chatgpt.com&q=software"
-url = "https://careers.epic.com/jobs/softwaredevelopment/?utm_source=chatgpt.com"
-url = "https://searchcareers.caci.com/careers?utm_source=chatgpt.com&query=software&start=0&pid=1443152875554&sort_by=relevance"
-url = "https://careers.garmin.com/jobs/20524?lang=en-us&utm_source=chatgpt.com"
-url = "https://tylertechcareers.ttcportals.com/jobs/18531080-lead-software-engineer?utm_source=chatgpt.com"
-url = "https://www.mathworks.com/company/jobs/opportunities/37773-senior-security-assurance-engineer?keywords=&location%5B%5D=US&posting_team_id%5B%5D=7"
-url = "https://trimble.wd1.myworkdayjobs.com/TrimbleCareers/job/US---TN-Knoxville/Software-Engineering-Intern_R58120?utm_source=chatgpt.com"
-url = "https://cvshealth.wd1.myworkdayjobs.com/en-US/CVS_Health_Careers/job/Innovation---Technology-Internship--Software-Engineering--Data---Intelligence-Summer-2027-Undergrad_R1081114?utm_source=chatgpt.com"
-
-print(url.title)
 model_ratios = [["gpt-5.4-nano", 0.20 / 1000000, 1.25 / 1000000, 0.02 / 1000000], ["gpt-5.6-luna", 0.20 / 1000000, 1.20 / 1000000, 0.02 / 1000000], ["gpt-6-luna", 0.10 / 1000000, 0.50 / 1000000, 0.01 / 1000000], ["qwen3.8:27b", 0.0, 0.0, 0.0]]
 
 def ai_token_tracker(new_tokens: dict, model_name: str, state: ApplicationState):
@@ -2383,6 +2335,7 @@ Ex 4:
     reason = answers.get("reason")
     if decision == "complete":
         state["signup_action"] = "complete"
+        state["final_action"] = "complete"
         state["leaving_reason"] = reason
 
     previous_encoded_bytes = encoded_bytes
@@ -18463,23 +18416,26 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
         }
         time.sleep(25)
         pyautogui.moveTo(0, 0)
-        final_state = mapping.invoke({"user_id": user_id, "url": url, "company_name": company_name, "company_position": company_position, "current_page": current_page, "token_usage": token_usage, "browser": browser, "context": context, "wait_tracker": 0, "total_ai_calls": 0, "total_omniparser_calls": 0, "click_and_view_questions": [], "application_start_time": application_start_time})
+        final_state = mapping.invoke({"user_id": user_id, "url": url, "company_name": company_name, "company_position": company_position, "current_page": current_page, "token_usage": token_usage, "browser": browser, "context": context, "wait_tracker": 0, "total_ai_calls": 0, "total_omniparser_calls": 0, "click_and_view_questions": [], "application_start_time": application_start_time, "final_action": "exit"})
         print(f"final_state: {final_state}")
         print(f"Final Cost: {final_state.get("token_usage")}")
         leaving_reason = final_state.get("leaving_reason")
         print(f"Browser closing due to : {leaving_reason}")
+        final_action = final_state.get("final_action")
+        print(f"final action: {final_action}")
         browser.close()
+        return final_action
 
-user_id = "b9da5d57-e4a2-4fb7-be10-450d9bf74f9b"
+# user_id = "b9da5d57-e4a2-4fb7-be10-450d9bf74f9b"
 # user_id = "6d0da6b5-2be5-4025-a03c-7c3ff160bdf2"
 
-url = "https://www.amazon.jobs/en/jobs/10552937/software-development-engineer-intern-summer-2027-usa"
-company_name = "Amazon"
-company_position = "Software Development Engineer Intern"
+# url = "https://testing-kohl-psi.vercel.app/"
+# company_name = "Acme Technologies"
+# company_position = "Software Engineer"
 
 the_start_time = time.perf_counter()
 
-complete_application(user_id, url, company_name, company_position)
+# complete_application(user_id, url, company_name, company_position)
 
 print(f"Time to complete application: {time.perf_counter() - the_start_time} seconds")
 

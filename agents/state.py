@@ -497,6 +497,7 @@ class ApplicationState(TypedDict):
     browser: str
     context: str
     leaving_reason: str | None
+    final_action: str | None
 
     # ── Date ───────────────────────────────────────
     date: str

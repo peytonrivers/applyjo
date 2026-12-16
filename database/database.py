@@ -451,6 +451,54 @@ class UserApplicationAllowances(Base):
         CheckConstraint("period_end = period_start + INTERVAL '168 hours'"),
     )
 
+class ApplicationAttemptResults(Base):
+    __tablename__ = "application_attempt_results"
+
+    # ── Application Identification ──────────────────
+
+    claim_token = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        nullable=False
+    )
+
+    user_id = Column(
+        String,
+        nullable=False
+    )
+
+    job_id = Column(
+        UUID(as_uuid=True),
+        nullable=False
+    )
+
+    # ── Worker Information ──────────────────────────
+
+    worker_id = Column(
+        Text,
+        nullable=False
+    )
+
+    # ── Application Result ──────────────────────────
+
+    success = Column(
+        Boolean,
+        nullable=False
+    )
+
+    error = Column(
+        Text,
+        nullable=True
+    )
+
+    # ── Processing Information ──────────────────────
+
+    processed_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+    
 def init_db():
     Base.metadata.create_all(bind=engine)
 
