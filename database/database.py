@@ -2,7 +2,7 @@ import sqlalchemy
 from sqlalchemy import (
     create_engine, Column, Integer, String, Boolean,
     Text, DateTime, func, ForeignKey, Date,
-    Index, UniqueConstraint, CheckConstraint, text
+    Index, UniqueConstraint, CheckConstraint, text, ForeignKeyConstraint
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID, ARRAY, ENUM
 from sqlalchemy.orm import sessionmaker, declarative_base
@@ -231,6 +231,53 @@ class UserJobs(Base):
     # ── Database Constraints ────────────────────────
     __table_args__ = (
         CheckConstraint("attempt_count BETWEEN 0 AND 3"),
+    )
+
+class ApplicationQueue(Base):
+    __tablename__ = "application_queue"
+
+    # ── User and Job Information ────────────────────
+    user_id = Column(String, primary_key=True, nullable=False)
+    job_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False)
+
+    # ── Queue Information ──────────────────────────
+    queued_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # ── Application Attempts ────────────────────────
+    attempt_count = Column(Integer, nullable=False, server_default="0")
+    first_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    last_error = Column(Text, nullable=True)
+
+    # ── Worker Assignment ───────────────────────────
+    worker_id = Column(Text, nullable=True)
+    claim_token = Column(UUID(as_uuid=True), nullable=True)
+    locked_until = Column(DateTime(timezone=True), nullable=True)
+
+    # ── Database Constraints and Indexes ─────────────
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "job_id"],
+            ["user_jobs.user_id", "user_jobs.job_id"],
+            name="application_queue_user_job_fkey",
+            ondelete="CASCADE"
+        ),
+        CheckConstraint("attempt_count BETWEEN 0 AND 3"),
+        Index(
+            "idx_application_queue_order",
+            queued_at.asc(),
+            user_id.asc(),
+            job_id.asc()
+        ),
+        Index(
+            "idx_application_queue_next_attempt",
+            next_attempt_at.asc()
+        ),
+        Index(
+            "idx_application_queue_job_id",
+            job_id
+        ),
     )
 
 class Payments(Base):
