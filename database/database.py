@@ -278,6 +278,12 @@ class ApplicationQueue(Base):
             "idx_application_queue_job_id",
             job_id
         ),
+        Index(
+            "idx_application_queue_worker_claim",
+            worker_id,
+            unique=True,
+            postgresql_where=claim_token.is_not(None)
+        ),
     )
 
 class Payments(Base):

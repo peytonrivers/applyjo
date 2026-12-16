@@ -21,6 +21,8 @@ from database.database import (
     Jobs,
     UserJobs,
     ApplicationQueue,
+    ApplicationAttemptResults,
+    UserApplicationAllowances,
     get_db
 )
 from database.storage import supabase
@@ -3301,6 +3303,616 @@ def process_application_result(
 
         traceback.print_exc()
         db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process application result"
+        )
+
+# ── Format Worker Application ────────────────────────
+
+def format_worker_application(application, job):
+
+    return {
+        "user_id": application.user_id,
+        "job_id": str(application.job_id),
+        "company_name": job.company_name,
+        "company_position": job.company_position,
+        "url": job.url,
+        "attempt_count": application.attempt_count,
+        "claim_token": str(application.claim_token),
+        "worker_id": application.worker_id
+    }
+
+
+# ── Claim Application ────────────────────────────────
+
+@app.post("/worker/claim")
+def claim_application(
+    data: WorkerClaimForm,
+    authenticated: None = Depends(authenticate_worker),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # Serialize claim requests for the same worker.
+
+        db.execute(
+            text("""
+                SELECT pg_advisory_xact_lock(
+                    hashtextextended(:worker_id, 0)
+                )
+            """),
+            {"worker_id": data.worker_id}
+        )
+
+        # Check whether this worker already has an application.
+
+        existing_assignment = (
+            db.query(ApplicationQueue, Jobs)
+            .join(
+                Jobs,
+                Jobs.job_id == ApplicationQueue.job_id
+            )
+            .filter(
+                ApplicationQueue.worker_id == data.worker_id,
+                ApplicationQueue.claim_token.is_not(None)
+            )
+            .first()
+        )
+
+        if existing_assignment is not None:
+
+            application, job = existing_assignment
+
+            application_data = format_worker_application(
+                application,
+                job
+            )
+
+            db.commit()
+
+            print(
+                f"Returning existing assignment to "
+                f"{data.worker_id}"
+            )
+
+            return application_data
+
+        # Retrieve current database time.
+
+        current_time = db.query(func.now()).scalar()
+
+        # Retrieve the next available application.
+
+        result = (
+            db.query(ApplicationQueue, Jobs, UserJobs)
+            .join(
+                Jobs,
+                Jobs.job_id == ApplicationQueue.job_id
+            )
+            .join(
+                UserJobs,
+                (
+                    UserJobs.user_id ==
+                    ApplicationQueue.user_id
+                ) & (
+                    UserJobs.job_id ==
+                    ApplicationQueue.job_id
+                )
+            )
+            .filter(
+                Jobs.is_active.is_(True),
+                UserJobs.status == "queued",
+                ApplicationQueue.attempt_count <
+                MAX_APPLICATION_ATTEMPTS,
+                ApplicationQueue.next_attempt_at <= current_time,
+                ApplicationQueue.claim_token.is_(None)
+            )
+            .order_by(
+                ApplicationQueue.queued_at.asc(),
+                ApplicationQueue.user_id.asc(),
+                ApplicationQueue.job_id.asc()
+            )
+            .with_for_update(
+                of=ApplicationQueue,
+                skip_locked=True
+            )
+            .first()
+        )
+
+        # No applications available.
+
+        if result is None:
+
+            db.rollback()
+
+            return Response(status_code=204)
+
+        application, job, user_job = result
+
+        # Assign the application to this worker.
+
+        application.worker_id = data.worker_id
+        application.claim_token = uuid4()
+
+        # No heartbeat or automatic lock expiration.
+
+        application.locked_until = None
+
+        # Record the new attempt.
+
+        application.attempt_count += 1
+
+        if application.first_attempt_at is None:
+
+            application.first_attempt_at = current_time
+
+        application.last_attempt_at = current_time
+
+        # Synchronize permanent application history.
+
+        user_job.attempt_count = application.attempt_count
+        user_job.first_attempt_at = application.first_attempt_at
+        user_job.last_attempt_at = application.last_attempt_at
+
+        # Prepare the response.
+
+        application_data = format_worker_application(
+            application,
+            job
+        )
+
+        # Save all changes.
+
+        db.commit()
+
+        print(
+            f"New application assigned to "
+            f"{data.worker_id}"
+        )
+
+        return application_data
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to claim application"
+        )
+
+# ── Refund Application Swipe ────────────────────────
+
+def refund_application_swipe(db, user_job, current_time):
+
+    # Prevent duplicate refunds.
+
+    if user_job.swipe_refunded_at is not None:
+
+        return False
+
+    # No allowance assigned to this application.
+
+    if user_job.allowance_id is None:
+
+        return False
+
+    allowance = (
+        db.query(UserApplicationAllowances)
+        .filter(
+            UserApplicationAllowances.allowance_id ==
+            user_job.allowance_id
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if allowance is None:
+
+        return False
+
+    # Refund the swipe.
+
+    allowance.swipes_refunded += 1
+
+    user_job.refund_allowance_id = allowance.allowance_id
+    user_job.swipe_refunded_at = current_time
+
+    return True
+
+# ── Process Application Result ──────────────────────
+
+@app.post("/worker/result")
+def process_application_result(
+    data: WorkerResultForm,
+    authenticated: None = Depends(authenticate_worker),
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Prevent Duplicate Result Processing ───────
+
+        existing_result = db.execute(
+            text("""
+                INSERT INTO public.application_attempt_results (
+                    claim_token,
+                    user_id,
+                    job_id,
+                    worker_id,
+                    success,
+                    error
+                )
+                VALUES (
+                    :claim_token,
+                    :user_id,
+                    :job_id,
+                    :worker_id,
+                    :success,
+                    :error
+                )
+                ON CONFLICT (claim_token)
+                DO NOTHING
+                RETURNING claim_token
+            """),
+            {
+                "claim_token": data.claim_token,
+                "user_id": data.user_id,
+                "job_id": data.job_id,
+                "worker_id": data.worker_id,
+                "success": data.success,
+                "error": data.error
+            }
+        ).first()
+
+        # This attempt has already been processed.
+
+        if existing_result is None:
+
+            previous_result = (
+                db.query(ApplicationAttemptResults)
+                .filter(
+                    ApplicationAttemptResults.claim_token ==
+                    data.claim_token
+                )
+                .first()
+            )
+
+            # Verify that the repeated result matches.
+
+            if (
+                previous_result is None
+                or previous_result.user_id != data.user_id
+                or previous_result.job_id != data.job_id
+                or previous_result.worker_id != data.worker_id
+                or previous_result.success != data.success
+                or previous_result.error != data.error
+            ):
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="Conflicting application result"
+                )
+
+            db.rollback()
+
+            return {
+                "success": True,
+                "duplicate": True
+            }
+
+        # ── Retrieve Job ─────────────────────────────
+
+        job = (
+            db.query(Jobs)
+            .filter(
+                Jobs.job_id == data.job_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if job is None:
+
+            raise HTTPException(
+                status_code=404,
+                detail="Job not found"
+            )
+
+        # ── Verify Worker Assignment ─────────────────
+
+        application = (
+            db.query(ApplicationQueue)
+            .filter(
+                ApplicationQueue.user_id == data.user_id,
+                ApplicationQueue.job_id == data.job_id,
+                ApplicationQueue.worker_id == data.worker_id,
+                ApplicationQueue.claim_token == data.claim_token
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if application is None:
+
+            raise HTTPException(
+                status_code=409,
+                detail="Invalid worker assignment"
+            )
+
+        # ── Retrieve User Application ────────────────
+
+        user_job = (
+            db.query(UserJobs)
+            .filter(
+                UserJobs.user_id == data.user_id,
+                UserJobs.job_id == data.job_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if user_job is None:
+
+            raise HTTPException(
+                status_code=404,
+                detail="User application not found"
+            )
+
+        if user_job.status != "queued":
+
+            raise HTTPException(
+                status_code=409,
+                detail="Application is no longer queued"
+            )
+
+        current_time = db.query(func.now()).scalar()
+
+        # ── Synchronize Application History ──────────
+
+        user_job.attempt_count = application.attempt_count
+        user_job.first_attempt_at = application.first_attempt_at
+        user_job.last_attempt_at = application.last_attempt_at
+        user_job.last_error = data.error
+
+        swipe_refunded = False
+        inactive_applications_removed = 0
+
+        # ── Successful Application ──────────────────
+
+        if data.success:
+
+            # Update user_jobs.
+
+            user_job.status = "submitted"
+            user_job.submitted_at = current_time
+            user_job.rejection_reason = None
+            user_job.last_error = None
+            user_job.next_attempt_at = None
+
+            # Update jobs.
+
+            job.successful_applications += 1
+            job.consecutive_failed_attempts = 0
+
+            # Remove from application_queue.
+
+            db.delete(application)
+
+            application_status = "submitted"
+
+        # ── Failed Application ──────────────────────
+
+        else:
+
+            # Record the failed attempt.
+
+            application.last_error = data.error
+
+            # Update global job counters.
+
+            job.consecutive_failed_attempts += 1
+            job.total_failed_attempts += 1
+
+            # ── Deactivate Unreliable Job ─────────────
+
+            if (
+                job.is_active
+                and job.consecutive_failed_attempts >=
+                MAX_CONSECUTIVE_JOB_FAILURES
+            ):
+
+                job.is_active = False
+                job.deactivated_at = current_time
+
+                job.deactivation_reason = (
+                    "max_consecutive_failures"
+                )
+
+            # ── Permanently Failed Application ───────
+
+            if (
+                application.attempt_count >=
+                MAX_APPLICATION_ATTEMPTS
+                or not job.is_active
+            ):
+
+                user_job.status = "rejected"
+                user_job.next_attempt_at = None
+
+                if not job.is_active:
+
+                    user_job.rejection_reason = "job_inactive"
+
+                else:
+
+                    user_job.rejection_reason = (
+                        "application_failed"
+                    )
+
+                # Refund the user's swipe.
+
+                swipe_refunded = refund_application_swipe(
+                    db=db,
+                    user_job=user_job,
+                    current_time=current_time
+                )
+
+                # Remove from application_queue.
+
+                db.delete(application)
+
+                application_status = "rejected"
+
+            # ── Schedule Another Attempt ─────────────
+
+            else:
+
+                retry_delay = APPLICATION_RETRY_DELAYS[
+                    application.attempt_count
+                ]
+
+                next_attempt_at = (
+                    current_time +
+                    timedelta(seconds=retry_delay)
+                )
+
+                # Schedule retry.
+
+                application.next_attempt_at = next_attempt_at
+
+                # Release worker assignment.
+
+                application.worker_id = None
+                application.claim_token = None
+                application.locked_until = None
+
+                # Update user_jobs.
+
+                user_job.status = "queued"
+                user_job.next_attempt_at = next_attempt_at
+
+                application_status = "queued"
+
+        # ── Clean Up Inactive Job Applications ───────
+
+        if not job.is_active:
+
+            db.flush()
+
+            inactive_applications = (
+                db.query(ApplicationQueue, UserJobs)
+                .join(
+                    UserJobs,
+                    (
+                        UserJobs.user_id ==
+                        ApplicationQueue.user_id
+                    ) & (
+                        UserJobs.job_id ==
+                        ApplicationQueue.job_id
+                    )
+                )
+                .filter(
+                    ApplicationQueue.job_id == job.job_id,
+                    ApplicationQueue.claim_token.is_(None),
+                    UserJobs.status == "queued"
+                )
+                .order_by(
+                    ApplicationQueue.user_id.asc()
+                )
+                .with_for_update(
+                    of=(ApplicationQueue, UserJobs)
+                )
+                .all()
+            )
+
+            for queued_application, queued_user_job in (
+                inactive_applications
+            ):
+
+                # Reject the queued application.
+
+                queued_user_job.status = "rejected"
+
+                queued_user_job.rejection_reason = (
+                    "job_inactive"
+                )
+
+                queued_user_job.next_attempt_at = None
+
+                # Refund the user's swipe.
+
+                refund_application_swipe(
+                    db=db,
+                    user_job=queued_user_job,
+                    current_time=current_time
+                )
+
+                # Remove from application_queue.
+
+                db.delete(queued_application)
+
+                inactive_applications_removed += 1
+
+        # ── Prepare Response ─────────────────────────
+
+        result = {
+            "success": True,
+            "duplicate": False,
+            "application_status": application_status,
+            "attempt_count": user_job.attempt_count,
+            "swipe_refunded": swipe_refunded,
+            "job_is_active": job.is_active,
+            "consecutive_failed_attempts": (
+                job.consecutive_failed_attempts
+            ),
+            "total_failed_attempts": (
+                job.total_failed_attempts
+            ),
+            "successful_applications": (
+                job.successful_applications
+            ),
+            "inactive_applications_removed": (
+                inactive_applications_removed
+            )
+        }
+
+        # ── Commit All Database Changes ──────────────
+
+        db.commit()
+
+        print("==============================================")
+        print("Application result successfully processed")
+        print(f"Worker: {data.worker_id}")
+        print(f"User ID: {data.user_id}")
+        print(f"Job ID: {data.job_id}")
+        print(f"Result: {result}")
+        print("==============================================")
+
+        return result
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
 
         raise HTTPException(
             status_code=500,
