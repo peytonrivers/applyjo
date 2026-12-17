@@ -195,3 +195,22 @@ input[type=radio],input[type=checkbox] { accent-color:var(--active); width:18px;
 }
 @media (max-width:360px) { .account-summary { flex-wrap:wrap; } .edit-profile { margin-left:auto; } .radio-group { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none !important; scroll-behavior:auto !important; } }
+
+/* Account logout */
+.logout-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.logout-button {
+  width: 100%;
+  min-height: 48px;
+  color: var(--active);
+  background: #e0edff;
+  border: 2px solid var(--active);
+  font-weight: 700;
+  font-size: 1rem;
+}
+.logout-button:not(:disabled):hover { background: #d0e3ff; }
+.logout-button:not(:disabled):active { background: #c3dcff; }
+.logout-button svg { width: 23px; height: 23px; }

@@ -2066,6 +2066,68 @@
      INITIALIZE SETTINGS
      ============================================================ */
 
+  /* ============================================================
+     LOGOUT FUNCTIONALITY
+     ============================================================ */
+
+  const logoutButton = $("logoutButton");
+  const logoutLabel = $("logoutLabel");
+
+  logoutButton.addEventListener("click", async () => {
+
+    if (logoutButton.disabled) return;
+
+    if (saving) {
+      notify("Please wait for your changes to finish saving.");
+      return;
+    }
+
+    if (
+      dirty &&
+      !window.confirm("Log out and discard unsaved changes?")
+    ) {
+      return;
+    }
+
+    logoutButton.disabled = true;
+    logoutLabel.textContent = "Logging out…";
+    logoutButton.setAttribute("aria-busy", "true");
+
+    try {
+
+      const response = await fetch(
+        `${API_URL}/auth/logout`,
+        {
+          method: "POST",
+          credentials: "include",
+          cache: "no-store"
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Logout failed");
+      }
+
+      dirty = false;
+
+      window.location.replace("/index.html");
+
+    } catch (error) {
+
+      notify("Unable to log out. Please try again.");
+
+      logoutButton.disabled = false;
+      logoutLabel.textContent = "Log Out";
+      logoutButton.removeAttribute("aria-busy");
+
+    }
+
+  });
+
+  /* ============================================================
+     INITIALIZE SETTINGS
+     ============================================================ */
+
   load();
 
 })();
