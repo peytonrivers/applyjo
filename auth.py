@@ -1,26 +1,390 @@
 import httpx
-from fastapi import APIRouter, Depends, Request
+import os
+import secrets
+import hashlib
+import uuid
+import ipaddress
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    Request,
+    Response,
+    HTTPException
+)
+
 from fastapi.responses import RedirectResponse, JSONResponse
 from urllib.parse import urlencode
 from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
-import os
 from dotenv import load_dotenv
-from database.database import Users, RefreshToken, get_db
 from sqlalchemy.orm import Session
+
+from database.database import (
+    Users,
+    RefreshToken,
+    RefreshCookie,
+    UserSessions,
+    get_db
+)
 
 router = APIRouter()
 
 load_dotenv()
 
+# ── Google OAuth Configuration ──────────────────
+
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 REDIRECT_URI = os.getenv("REDIRECT_URI")
 FRONTEND_URL = os.getenv("FRONTEND_URL")
+
+# ── Legacy Authentication ───────────────────────
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 REFRESH_SECRET_KEY = os.getenv("REFRESH_SECRET_KEY")
+
+# ── New Authentication Configuration ────────────
+
+ACCESS_SECRET_KEY = os.environ["APPLYJO_ACCESS_SECRET_KEY"]
+
 ALGORITHM = "HS256"
 
+ACCESS_COOKIE_NAME = "applyjo_access_token"
+REFRESH_COOKIE_NAME = "applyjo_refresh_token"
+
+ACCESS_TOKEN_EXPIRE_MINUTES = 15
+REFRESH_TOKEN_ROTATION_DAYS = 7
+SESSION_MAX_LIFETIME_DAYS = 90
+
+# ══════════════════════════════════════════════════
+# TOKEN GENERATION
+# ══════════════════════════════════════════════════
+
+def generate_access_token(
+    user_id: str,
+    session_id: uuid.UUID,
+    session_expires_at: datetime
+) -> str:
+
+    now = datetime.now(timezone.utc)
+
+    expires_at = min(
+        now + timedelta(
+            minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+        ),
+        session_expires_at
+    )
+
+    payload = {
+        "sub": str(user_id),
+        "sid": str(session_id),
+        "type": "access",
+        "iat": now,
+        "exp": expires_at
+    }
+
+    return jwt.encode(
+        payload,
+        ACCESS_SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+
+def generate_refresh_token() -> str:
+
+    return secrets.token_urlsafe(64)
+
+
+def hash_refresh_token(token: str) -> str:
+
+    return hashlib.sha256(
+        token.encode("utf-8")
+    ).hexdigest()
+
+
+# ══════════════════════════════════════════════════
+# COOKIE MANAGEMENT
+# ══════════════════════════════════════════════════
+
+def set_access_cookie(
+    response: Response,
+    access_token: str,
+    session_expires_at: datetime
+):
+
+    now = datetime.now(timezone.utc)
+
+    remaining_seconds = max(
+        0,
+        int(
+            (session_expires_at - now).total_seconds()
+        )
+    )
+
+    max_age = min(
+        ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        remaining_seconds
+    )
+
+    response.set_cookie(
+        key=ACCESS_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=max_age,
+        path="/"
+    )
+
+
+def set_refresh_cookie(
+    response: Response,
+    refresh_token: str,
+    session_expires_at: datetime
+):
+
+    now = datetime.now(timezone.utc)
+
+    max_age = max(
+        0,
+        int(
+            (session_expires_at - now).total_seconds()
+        )
+    )
+
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=max_age,
+        path="/auth"
+    )
+
+
+def clear_authentication_cookies(
+    response: Response
+):
+
+    response.delete_cookie(
+        key=ACCESS_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=True,
+        samesite="lax"
+    )
+
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        path="/auth",
+        httponly=True,
+        secure=True,
+        samesite="lax"
+    )
+
+
+# ══════════════════════════════════════════════════
+# DEVICE INFORMATION
+# ══════════════════════════════════════════════════
+
+def get_device_information(
+    request: Request
+) -> dict:
+
+    client_ip = None
+
+    if request.client:
+
+        try:
+
+            client_ip = str(
+                ipaddress.ip_address(
+                    request.client.host
+                )
+            )
+
+        except ValueError:
+
+            client_ip = None
+
+    user_agent = request.headers.get(
+        "user-agent"
+    )
+
+    if user_agent:
+
+        user_agent = user_agent[:2048]
+
+    return {
+        "ip_address": client_ip,
+        "user_agent": user_agent
+    }
+
+
+# ══════════════════════════════════════════════════
+# USER SESSION CREATION
+# ══════════════════════════════════════════════════
+
+def create_user_session(
+    user_id: str,
+    request: Request,
+    db: Session
+) -> dict:
+
+    now = datetime.now(timezone.utc)
+
+    expires_at = now + timedelta(
+        days=SESSION_MAX_LIFETIME_DAYS
+    )
+
+    device_information = get_device_information(
+        request
+    )
+
+    # ── Create User Session ─────────────────────
+
+    user_session = UserSessions(
+        session_id=uuid.uuid4(),
+        user_id=user_id,
+        created_at=now,
+        expires_at=expires_at,
+        last_rotated_at=now,
+        last_active_at=now,
+        revoked_at=None,
+        ip_address=device_information["ip_address"],
+        user_agent=device_information["user_agent"]
+    )
+
+    db.add(user_session)
+    db.flush()
+
+    # ── Generate Refresh Token ──────────────────
+
+    refresh_token = generate_refresh_token()
+
+    refresh_record = RefreshCookie(
+        refresh_id=uuid.uuid4(),
+        session_id=user_session.session_id,
+        token_hash=hash_refresh_token(
+            refresh_token
+        ),
+        created_at=now,
+        invalidated_at=None
+    )
+
+    db.add(refresh_record)
+    db.flush()
+
+    # ── Generate Access Token ───────────────────
+
+    access_token = generate_access_token(
+        user_id=user_id,
+        session_id=user_session.session_id,
+        session_expires_at=expires_at
+    )
+
+    return {
+        "session_id": user_session.session_id,
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "expires_at": expires_at
+    }
+
+
+# ══════════════════════════════════════════════════
+# ACCESS TOKEN VALIDATION
+# ══════════════════════════════════════════════════
+
+def validate_access_token(
+    request: Request,
+    db: Session
+) -> UserSessions:
+
+    # ── Retrieve Access Token ───────────────────
+
+    access_token = request.cookies.get(
+        ACCESS_COOKIE_NAME
+    )
+
+    if not access_token:
+
+        raise HTTPException(
+            status_code=401,
+            detail="Access token missing"
+        )
+
+    # ── Validate JWT ────────────────────────────
+
+    try:
+
+        payload = jwt.decode(
+            access_token,
+            ACCESS_SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={
+                "require_exp": True,
+                "require_iat": True,
+                "require_sub": True
+            }
+        )
+
+        if payload.get("type") != "access":
+
+            raise ValueError(
+                "Invalid token type"
+            )
+
+        user_id = payload.get("sub")
+
+        session_id = uuid.UUID(
+            payload["sid"]
+        )
+
+        if not user_id:
+
+            raise ValueError(
+                "Missing user ID"
+            )
+
+    except (
+        JWTError,
+        ValueError,
+        KeyError,
+        TypeError
+    ):
+
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid access token"
+        )
+
+    # ── Validate Database Session ───────────────
+
+    now = datetime.now(timezone.utc)
+
+    user_session = db.query(
+        UserSessions
+    ).join(
+        Users,
+        Users.user_id == UserSessions.user_id
+    ).filter(
+        UserSessions.session_id == session_id,
+        UserSessions.user_id == user_id,
+        UserSessions.revoked_at.is_(None),
+        UserSessions.expires_at > now,
+        Users.signup_complete.is_(True)
+    ).first()
+
+    if not user_session:
+
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired session"
+        )
+
+    return user_session
 
 def create_access_token(data: dict):
     to_encode = data.copy()

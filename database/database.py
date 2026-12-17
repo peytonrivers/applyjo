@@ -4,7 +4,7 @@ from sqlalchemy import (
     Text, DateTime, func, ForeignKey, Date,
     Index, UniqueConstraint, CheckConstraint, text, ForeignKeyConstraint
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID, ARRAY, ENUM
+from sqlalchemy.dialects.postgresql import JSONB, UUID, ARRAY, ENUM, INET
 from sqlalchemy.orm import sessionmaker, declarative_base
 import uuid
 from uuid import uuid4
@@ -159,6 +159,78 @@ class Users(Base):
     
     companies_applied = Column(JSONB, nullable=False, server_default="'[]'::jsonb")
 
+class UserSessions(Base):
+    __tablename__ = "user_sessions"
+
+    session_id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()")
+    )
+
+    user_id = Column(
+        String,
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text(
+            "NOW() + INTERVAL '2160 hours'"
+        )
+    )
+
+    last_rotated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    last_active_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    revoked_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    ip_address = Column(
+        INET,
+        nullable=True
+    )
+
+    user_agent = Column(
+        Text,
+        nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "expires_at > created_at AND "
+            "expires_at <= created_at + INTERVAL '2160 hours'",
+            name="valid_session_expiration"
+        ),
+        Index(
+            "idx_user_sessions_user_id",
+            "user_id"
+        ),
+        Index(
+            "idx_user_sessions_expiration",
+            "expires_at"
+        ),
+    )
+
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
     id = Column(String, primary_key=True, default=gen_random_id)
@@ -166,6 +238,58 @@ class RefreshToken(Base):
     token = Column(String, unique=True, nullable=False)
     is_valid = Column(Boolean, default=True, nullable=False)
     expires_at = Column(DateTime, nullable=False)
+
+class RefreshCookie(Base):
+    __tablename__ = "refresh_cookie"
+
+    refresh_id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()")
+    )
+
+    session_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "user_sessions.session_id",
+            ondelete="CASCADE"
+        ),
+        nullable=False
+    )
+
+    token_hash = Column(
+        String(64),
+        nullable=False,
+        unique=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    invalidated_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "token_hash ~ '^[0-9a-f]{64}$'",
+            name="valid_refresh_cookie_hash"
+        ),
+        Index(
+            "idx_refresh_cookie_session",
+            "session_id"
+        ),
+        Index(
+            "idx_refresh_cookie_active",
+            "session_id",
+            unique=True,
+            postgresql_where=text("invalidated_at IS NULL")
+        ),
+    )
 
 class Jobs(Base):
     __tablename__ = "jobs"
