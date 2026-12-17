@@ -335,7 +335,7 @@ def set_refresh_cookie(
         secure=True,
         samesite="lax",
         max_age=max_age,
-        path="/auth"
+        path="/"
     )
 
 
@@ -350,6 +350,16 @@ def clear_authentication_cookies(
         secure=True,
         samesite="lax"
     )
+
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=True,
+        samesite="lax"
+    )
+
+    # Remove legacy refresh cookie path
 
     response.delete_cookie(
         key=REFRESH_COOKIE_NAME,
@@ -616,7 +626,7 @@ def login_page():
         secure=True,
         samesite="lax",
         max_age=GOOGLE_STATE_EXPIRE_MINUTES * 60,
-        path="/auth/google/callback"
+        path="/api/auth/google/callback"
     )
 
     response.headers["Cache-Control"] = "no-store"
@@ -644,7 +654,7 @@ async def retrieve_information(
 
         response.delete_cookie(
             key=GOOGLE_STATE_COOKIE_NAME,
-            path="/auth/google/callback",
+            path="/api/auth/google/callback",
             httponly=True,
             secure=True,
             samesite="lax"
@@ -871,7 +881,7 @@ async def retrieve_information(
 
         response.delete_cookie(
             key=GOOGLE_STATE_COOKIE_NAME,
-            path="/auth/google/callback",
+            path="/api/auth/google/callback",
             httponly=True,
             secure=True,
             samesite="lax"
@@ -919,45 +929,208 @@ async def retrieve_information(
         return authentication_error()
 
 @router.post("/auth/refresh")
-async def refresh_tokens(request: Request, db: Session = Depends(get_db)):
-    refresh_token = request.cookies.get("refresh_token")
-    if not refresh_token:
-        return JSONResponse(status_code=401, content={"detail": "No refresh token"})
+def refresh_tokens(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db)
+):
 
     try:
-        payload = jwt.decode(refresh_token, REFRESH_SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = payload.get("sub")
-    except JWTError:
-        return JSONResponse(status_code=401, content={"detail": "Invalid refresh token"})
 
-    db_token = db.query(RefreshToken).filter(
-        RefreshToken.token == refresh_token,
-        RefreshToken.is_valid == True,
-        RefreshToken.expires_at > datetime.utcnow()
-    ).first()
+        # ── Retrieve Refresh Token ──────────────────
 
-    if not db_token:
-        return JSONResponse(status_code=401, content={"detail": "Refresh token has been rotated or invalidated"})
+        refresh_token = request.cookies.get(
+            REFRESH_COOKIE_NAME
+        )
 
-    db_token.is_valid = False
-    db.commit()
+        if not refresh_token:
 
-    new_access_token = create_access_token({"sub": user_id})
-    new_refresh_token = create_refresh_token({"sub": user_id})
+            raise HTTPException(
+                status_code=401,
+                detail="Refresh token missing"
+            )
 
-    new_db_token = RefreshToken(
-        user_id=user_id,
-        token=new_refresh_token,
-        is_valid=True,
-        expires_at=datetime.utcnow() + timedelta(days=7),
-    )
-    db.add(new_db_token)
-    db.commit()
+        # ── Hash Refresh Token ──────────────────────
 
-    response = JSONResponse({"message": "Tokens refreshed"})
-    response.set_cookie("access_token", new_access_token, httponly=True, samesite="none", secure=True, max_age=1200, domain=".applyjo.com")
-    response.set_cookie("refresh_token", new_refresh_token, httponly=True, samesite="none", secure=True, max_age=604800, domain=".applyjo.com")
-    return response
+        token_hash = hash_refresh_token(
+            refresh_token
+        )
+
+        # ── Retrieve Refresh Token Record ───────────
+
+        refresh_record = db.query(
+            RefreshCookie
+        ).filter(
+            RefreshCookie.token_hash == token_hash
+        ).first()
+
+        if not refresh_record:
+
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid refresh token"
+            )
+
+        # ── Retrieve and Lock User Session ──────────
+
+        user_session = db.query(
+            UserSessions
+        ).filter(
+            UserSessions.session_id ==
+            refresh_record.session_id
+        ).with_for_update().first()
+
+        if not user_session:
+
+            raise HTTPException(
+                status_code=401,
+                detail="User session not found"
+            )
+
+        # ── Revalidate Refresh Token After Lock ─────
+
+        db.refresh(refresh_record)
+
+        now = datetime.now(timezone.utc)
+
+        if refresh_record.invalidated_at is not None:
+
+            raise HTTPException(
+                status_code=401,
+                detail="Refresh token invalidated"
+            )
+
+        # ── Validate User Session ───────────────────
+
+        if (
+            user_session.revoked_at is not None
+            or user_session.expires_at <= now
+        ):
+
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or expired user session"
+            )
+
+        # ── Validate Registered User ────────────────
+
+        user = db.query(
+            Users
+        ).filter(
+            Users.user_id == user_session.user_id,
+            Users.signup_complete.is_(True)
+        ).first()
+
+        if not user:
+
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid registered user"
+            )
+
+        # ── Determine Refresh Token Rotation ───────
+
+        rotation_required = (
+            now >= (
+                user_session.last_rotated_at
+                + timedelta(
+                    days=REFRESH_TOKEN_ROTATION_DAYS
+                )
+            )
+        )
+
+        new_refresh_token = None
+
+        # ── Rotate Refresh Token If Required ────────
+
+        if rotation_required:
+
+            # Invalidate Existing Refresh Token
+
+            refresh_record.invalidated_at = now
+
+            db.flush()
+
+            # Generate New Refresh Token
+
+            new_refresh_token = generate_refresh_token()
+
+            # Store New Refresh Token Hash
+
+            new_refresh_record = RefreshCookie(
+                refresh_id=uuid.uuid4(),
+                session_id=user_session.session_id,
+                token_hash=hash_refresh_token(
+                    new_refresh_token
+                ),
+                created_at=now,
+                invalidated_at=None
+            )
+
+            db.add(new_refresh_record)
+
+            # Update Last Rotation Time
+
+            user_session.last_rotated_at = now
+
+        # ── Update Last Active Time ─────────────────
+
+        user_session.last_active_at = now
+
+        # ── Generate New Access Token ───────────────
+
+        new_access_token = generate_access_token(
+            user_id=str(user_session.user_id),
+            session_id=user_session.session_id,
+            session_expires_at=user_session.expires_at
+        )
+
+        # ── Issue New Access Cookie ─────────────────
+
+        set_access_cookie(
+            response=response,
+            access_token=new_access_token,
+            session_expires_at=user_session.expires_at
+        )
+
+        # ── Issue New Refresh Cookie If Rotated ─────
+
+        if new_refresh_token is not None:
+
+            set_refresh_cookie(
+                response=response,
+                refresh_token=new_refresh_token,
+                session_expires_at=user_session.expires_at
+            )
+
+        # ── Prevent Authentication Response Caching ─
+
+        response.headers["Cache-Control"] = "no-store"
+
+        # ── Commit All Database Changes ──────────────
+
+        db.commit()
+
+        # ── Successful Response ─────────────────────
+
+        return {
+            "authenticated": True,
+            "refresh_token_rotated": rotation_required
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to refresh authentication"
+        )
 
 @router.post("/auth/signup/session")
 def verify_signup_session(
@@ -965,8 +1138,179 @@ def verify_signup_session(
     user_id: str = Depends(get_signup_user_id)
 ):
 
+    # ── Prevent Authentication Response Caching ──
+
     response.headers["Cache-Control"] = "no-store"
+
+    # ── Successful Signup Authentication ────────
 
     return {
         "authenticated": True
     }
+
+@router.post("/auth/session")
+def verify_user_session(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+
+    # ── Validate Access Token ────────────────────
+
+    user_session = validate_access_token(
+        request=request,
+        db=db
+    )
+
+    # ── Prevent Authentication Response Caching ──
+
+    response.headers["Cache-Control"] = "no-store"
+
+    # ── Successful Authentication ───────────────
+
+    return {
+        "authenticated": True
+    }
+
+@router.post("/auth/logout")
+def logout(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+
+    try:
+
+        # ── Identify Current User Session ───────────
+
+        session_id = None
+
+        try:
+
+            user_session = validate_access_token(
+                request=request,
+                db=db
+            )
+
+            session_id = user_session.session_id
+
+        except HTTPException as exc:
+
+            if exc.status_code != 401:
+                raise
+
+        # ── Fallback to Refresh Token ───────────────
+
+        if session_id is None:
+
+            refresh_token = request.cookies.get(
+                REFRESH_COOKIE_NAME
+            )
+
+            if refresh_token:
+
+                refresh_record = db.query(
+                    RefreshCookie
+                ).filter(
+                    RefreshCookie.token_hash ==
+                    hash_refresh_token(refresh_token),
+                    RefreshCookie.invalidated_at.is_(None)
+                ).first()
+
+                if refresh_record:
+
+                    session_id = refresh_record.session_id
+
+        # ── Revoke Current User Session ─────────────
+
+        if session_id is not None:
+
+            user_session = db.query(
+                UserSessions
+            ).filter(
+                UserSessions.session_id == session_id
+            ).with_for_update().first()
+
+            now = datetime.now(timezone.utc)
+
+            if user_session:
+
+                if user_session.revoked_at is None:
+
+                    user_session.revoked_at = now
+
+                # Invalidate All Active Refresh Tokens
+                # Associated With This Session
+
+                db.query(
+                    RefreshCookie
+                ).filter(
+                    RefreshCookie.session_id == session_id,
+                    RefreshCookie.invalidated_at.is_(None)
+                ).update(
+                    {
+                        RefreshCookie.invalidated_at: now
+                    },
+                    synchronize_session=False
+                )
+
+        # ── Invalidate Current Signup Token ──────────
+
+        signup_token = request.cookies.get(
+            SIGNUP_COOKIE_NAME
+        )
+
+        if signup_token:
+
+            db.query(
+                SignupCookie
+            ).filter(
+                SignupCookie.token_hash ==
+                hash_refresh_token(signup_token),
+                SignupCookie.invalidated_at.is_(None)
+            ).update(
+                {
+                    SignupCookie.invalidated_at:
+                    datetime.now(timezone.utc)
+                },
+                synchronize_session=False
+            )
+
+        # ── Commit Database Changes ─────────────────
+
+        db.commit()
+
+        # ── Delete Authentication Cookies ───────────
+
+        clear_authentication_cookies(
+            response=response
+        )
+
+        clear_signup_cookie(
+            response=response
+        )
+
+        # ── Prevent Authentication Response Caching ─
+
+        response.headers["Cache-Control"] = "no-store"
+
+        # ── Successful Logout ───────────────────────
+
+        return {
+            "authenticated": False,
+            "message": "Successfully logged out"
+        }
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to log out"
+        )

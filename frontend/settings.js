@@ -5,7 +5,7 @@
 (() => {
   "use strict";
 
-  const API_URL = "https://api.applyjo.com";
+  const API_URL = "/api";
 
   async function apiFetch(url, options = {}) {
     const response = await fetch(url, {
