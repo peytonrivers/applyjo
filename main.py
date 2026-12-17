@@ -21,7 +21,8 @@ from auth import (
     invalidate_signup_tokens,
     clear_signup_cookie,
     set_access_cookie,
-    set_refresh_cookie
+    set_refresh_cookie,
+    validate_access_token
 )
 
 from dotenv import load_dotenv
@@ -107,18 +108,21 @@ app.add_middleware(
 app.include_router(auth_router)
 
 
-def get_current_user_id(request: Request) -> str:
-    token = request.cookies.get("access_token")
-    if not token:
-        raise HTTPException(status_code=401, detail="No access token")
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = payload.get("sub")
-        if user_id is None:
-            raise HTTPException(status_code=401, detail="Invalid token")
-        return user_id
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
+def get_current_user_id(
+    request: Request,
+    db: Session = Depends(get_db)
+) -> str:
+
+    # ── Validate Access Token ────────────────────
+
+    user_session = validate_access_token(
+        request=request,
+        db=db
+    )
+
+    # ── Return Authenticated User ID ─────────────
+
+    return str(user_session.user_id)
 
 
 @app.get("/")
