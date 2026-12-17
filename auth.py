@@ -795,7 +795,7 @@ async def retrieve_information(
             # ── Redirect to Apply Dashboard ───────
 
             response = RedirectResponse(
-                url=f"{FRONTEND_URL}/apply.html",
+                url=f"{FRONTEND_URL}/emails.html",
                 status_code=302
             )
 
