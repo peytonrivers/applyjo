@@ -158,6 +158,9 @@ class Users(Base):
     )
     
     companies_applied = Column(JSONB, nullable=False, server_default="'[]'::jsonb")
+    apply_state = Column(ARRAY(Text), nullable=True)
+    apply_industry = Column(Text, nullable=True)
+    apply_niche = Column(ARRAY(Text), nullable=True)
 
 class UserSessions(Base):
     __tablename__ = "user_sessions"

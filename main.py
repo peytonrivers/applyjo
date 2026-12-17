@@ -54,6 +54,7 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
+from pathlib import Path
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
 
@@ -107,6 +108,16 @@ app.add_middleware(
 
 app.include_router(auth_router)
 
+# ── Industry and Niche Catalog ──────────────────
+
+INDUSTRY_NICHES_PATH = (
+    Path(__file__).resolve().parent / "industries_niches.json"
+)
+
+with INDUSTRY_NICHES_PATH.open("r", encoding="utf-8") as file:
+    INDUSTRY_NICHES = json.load(file)
+
+DEFAULT_INDUSTRY = "Business & Professional Services"
 
 def get_current_user_id(
     request: Request,
@@ -1002,6 +1013,19 @@ def process_details(
                 encrypt_application_password(
                     generate_application_password(24)
                 )
+            )
+
+        # ── Initialize Default Apply Page Filters ──────
+
+        if user.apply_state is None:
+            user.apply_state = [user.user_state]
+
+        if user.apply_industry is None:
+            user.apply_industry = DEFAULT_INDUSTRY
+
+        if user.apply_niche is None:
+            user.apply_niche = list(
+                INDUSTRY_NICHES[user.apply_industry]
             )
 
         # ── Complete Registration ───────────────────
@@ -3724,3 +3748,114 @@ def process_application_result(
             status_code=500,
             detail="Unable to process application result"
         )
+
+@app.get("/apply/jobs")
+def get_apply_jobs(
+    response: Response,
+    states: List[str] = Query(...),
+    industry: str = Query(...),
+    niches: List[str] = Query(...),
+    cursor_created_at: Optional[datetime] = None,
+    cursor_job_id: Optional[UUID] = None,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
+
+    batch_size = 20
+
+    # Validate filters
+    if not states or not industry.strip() or not niches:
+        raise HTTPException(
+            status_code=400,
+            detail="States, industry, and niches are required."
+        )
+
+    # Both cursor values must be provided together
+    if (cursor_created_at is None) != (cursor_job_id is None):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid pagination cursor."
+        )
+
+    params = {
+        "user_id": user_id,
+        "states": states,
+        "industry": industry,
+        "niches": niches,
+        "limit": batch_size + 1
+    }
+
+    query = """
+        SELECT
+            j.job_id,
+            j.company_name,
+            j.state,
+            j.company_position,
+            j.level,
+            j.industry,
+            j.niches,
+            j.created_at
+        FROM public.jobs AS j
+        WHERE j.is_active = TRUE
+            AND j.state = ANY(:states)
+            AND j.industry = :industry
+            AND j.niches && :niches
+            AND NOT EXISTS (
+                SELECT 1
+                FROM public.user_jobs AS uj
+                WHERE uj.user_id = :user_id
+                    AND uj.job_id = j.job_id
+            )
+    """
+
+    # Retrieve jobs older than the previous batch
+    if cursor_created_at is not None:
+        query += """
+            AND (j.created_at, j.job_id) <
+                (:cursor_created_at, :cursor_job_id)
+        """
+
+        params["cursor_created_at"] = cursor_created_at
+        params["cursor_job_id"] = cursor_job_id
+
+    query += """
+        ORDER BY j.created_at DESC, j.job_id DESC
+        LIMIT :limit
+    """
+
+    statement = text(query).bindparams(
+        bindparam("states", type_=ARRAY(Text)),
+        bindparam("niches", type_=ARRAY(Text))
+    )
+
+    results = db.execute(
+        statement,
+        params
+    ).mappings().all()
+
+    # Determine whether additional jobs exist
+    has_more = len(results) > batch_size
+
+    jobs = [
+        dict(row)
+        for row in results[:batch_size]
+    ]
+
+    # Create the cursor for the next batch
+    next_cursor = None
+
+    if has_more and jobs:
+        last_job = jobs[-1]
+
+        next_cursor = {
+            "created_at": last_job["created_at"],
+            "job_id": str(last_job["job_id"])
+        }
+
+    return {
+        "jobs": jobs,
+        "count": len(jobs),
+        "has_more": has_more,
+        "next_cursor": next_cursor
+    }
