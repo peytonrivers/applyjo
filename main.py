@@ -13,6 +13,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from jose import JWTError, jwt
 from auth import router as auth_router
+
+from auth import (
+    router as auth_router,
+    get_signup_user_id,
+    create_user_session,
+    invalidate_signup_tokens,
+    clear_signup_cookie,
+    set_access_cookie,
+    set_refresh_cookie
+)
+
 from dotenv import load_dotenv
 
 from database.database import (
@@ -139,7 +150,7 @@ class SignupForm(BaseModel):
 @app.post("/complete-signup")
 def complete_signup(
     data: SignupForm,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(get_signup_user_id),
     db: Session = Depends(get_db),
 ):
     print("step 1 inside of query")
@@ -278,7 +289,7 @@ async def complete_skill(
     school: str | None = Form(None),
     resume: UploadFile = File(...),
     cover_letter: UploadFile = File(...),
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(get_signup_user_id),
     db: Session = Depends(get_db)
 ):
     user = db.query(Users).filter(
@@ -468,7 +479,7 @@ class PreferencesForm(BaseModel):
 @app.post("/complete-preferences")
 async def complete_preferences(
     data: PreferencesForm,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(get_signup_user_id),
     db: Session = Depends(get_db)
 ):
     user = db.query(Users).filter(
@@ -595,7 +606,7 @@ class SecurityForm(BaseModel):
 @app.post("/complete-security")
 async def complete_security(
     data: SecurityForm,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(get_signup_user_id),
     db: Session = Depends(get_db)
 ):
     user = db.query(Users).filter(
@@ -898,40 +909,71 @@ def generate_application_password(length: int) -> str:
 @app.post("/complete-details")
 def process_details(
     data: DetailsForm,
-    user_id: str = Depends(get_current_user_id),
+    request: Request,
+    response: Response,
+    user_id: str = Depends(get_signup_user_id),
     db: Session = Depends(get_db)
 ):
-    user = db.query(Users).filter(
-        Users.user_id == user_id
-    ).with_for_update().first()
-
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="User not found"
-        )
 
     try:
 
+        # ── Retrieve User ───────────────────────────
+
+        user = db.query(Users).filter(
+            Users.user_id == user_id
+        ).with_for_update().first()
+
+        if not user:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found"
+            )
+
+        # ── Prevent Duplicate Registration ──────────
+
+        if user.signup_complete:
+            raise HTTPException(
+                status_code=409,
+                detail="Registration already completed"
+            )
+
+        # ── Revalidate Signup Token ─────────────────
+
+        verified_user_id = get_signup_user_id(
+            request=request,
+            db=db
+        )
+
+        if verified_user_id != user_id:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid signup session"
+            )
+
         # ── Demographic Information ─────────────────
+
         user.gender = data.gender.model_dump()
         user.ethnicity = data.ethnicity.model_dump()
         user.veteran = data.veteran.model_dump()
         user.disability = data.disability.model_dump()
 
         # ── Additional Professional Information ─────
+
         user.extra_professional_information = (
             data.extra_professional_information
         )
 
         # ── Authorization and Agreements ────────────
+
         user.information_confirmed = data.information_confirmed
         user.application_authorized = data.application_authorized
         user.terms_accepted = data.terms_accepted
         user.privacy_acknowledged = data.privacy_acknowledged
 
         # ── Generate Application Email ──────────────
+
         if not user.application_email or not user.application_email.strip():
+
             user.application_email = generate_application_email(
                 first_name=user.first_name,
                 last_name=user.last_name,
@@ -939,7 +981,9 @@ def process_details(
             )
 
         # ── Generate 12-Character Password ──────────
+
         if not user.application_password_12:
+
             user.application_password_12 = (
                 encrypt_application_password(
                     generate_application_password(12)
@@ -947,7 +991,9 @@ def process_details(
             )
 
         # ── Generate 24-Character Password ──────────
+
         if not user.application_password_24:
+
             user.application_password_24 = (
                 encrypt_application_password(
                     generate_application_password(24)
@@ -955,20 +1001,72 @@ def process_details(
             )
 
         # ── Complete Registration ───────────────────
+
         user.signup_complete = True
 
+        completed_user_id = str(user.user_id)
+
+        # ── Create User Authentication Session ──────
+
+        authentication_session = create_user_session(
+            user_id=completed_user_id,
+            request=request,
+            db=db
+        )
+
+        # ── Invalidate All Signup Tokens ─────────────
+
+        invalidate_signup_tokens(
+            user_id=completed_user_id,
+            db=db
+        )
+
+        # ── Delete Signup Cookie ────────────────────
+
+        clear_signup_cookie(
+            response=response
+        )
+
+        # ── Create Access Cookie ────────────────────
+
+        set_access_cookie(
+            response=response,
+            access_token=authentication_session["access_token"],
+            session_expires_at=authentication_session["expires_at"]
+        )
+
+        # ── Create Refresh Cookie ───────────────────
+
+        set_refresh_cookie(
+            response=response,
+            refresh_token=authentication_session["refresh_token"],
+            session_expires_at=authentication_session["expires_at"]
+        )
+
+        # ── Prevent Authentication Response Caching ─
+
+        response.headers["Cache-Control"] = "no-store"
+
+        # ── Commit All Database Changes ──────────────
+
         db.commit()
-        db.refresh(user)
+
+        # ── Successful Response ─────────────────────
 
         return {
             "message": "Details saved successfully",
-            "user_id": user.user_id
+            "user_id": completed_user_id
         }
 
-    except Exception as e:
+    except HTTPException:
 
-        traceback.print_exc()
         db.rollback()
+        raise
+
+    except Exception:
+
+        db.rollback()
+        traceback.print_exc()
 
         raise HTTPException(
             status_code=500,

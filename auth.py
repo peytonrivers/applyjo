@@ -25,6 +25,7 @@ from database.database import (
     RefreshToken,
     RefreshCookie,
     UserSessions,
+    SignupCookie,
     get_db
 )
 
@@ -52,10 +53,15 @@ ALGORITHM = "HS256"
 
 ACCESS_COOKIE_NAME = "applyjo_access_token"
 REFRESH_COOKIE_NAME = "applyjo_refresh_token"
+SIGNUP_COOKIE_NAME = "applyjo_signup_token"
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_ROTATION_DAYS = 7
 SESSION_MAX_LIFETIME_DAYS = 90
+SIGNUP_TOKEN_EXPIRE_MINUTES = 60
+
+GOOGLE_STATE_COOKIE_NAME = "applyjo_google_state"
+GOOGLE_STATE_EXPIRE_MINUTES = 10
 
 # ══════════════════════════════════════════════════
 # TOKEN GENERATION
@@ -95,13 +101,182 @@ def generate_refresh_token() -> str:
 
     return secrets.token_urlsafe(64)
 
-
 def hash_refresh_token(token: str) -> str:
 
     return hashlib.sha256(
         token.encode("utf-8")
     ).hexdigest()
 
+# ══════════════════════════════════════════════════
+# Signup MANAGEMENT
+# ══════════════════════════════════════════════════
+
+def generate_signup_token() -> str:
+
+    return secrets.token_urlsafe(64)
+
+def invalidate_signup_tokens(
+    user_id: str,
+    db: Session
+):
+
+    now = datetime.now(timezone.utc)
+
+    db.query(SignupCookie).filter(
+        SignupCookie.user_id == user_id,
+        SignupCookie.invalidated_at.is_(None)
+    ).update(
+        {
+            SignupCookie.invalidated_at: now
+        },
+        synchronize_session=False
+    )
+
+def create_signup_session(
+    user_id: str,
+    db: Session
+) -> dict:
+
+    # ── Retrieve and Lock User ───────────────────
+
+    user = db.query(Users).filter(
+        Users.user_id == user_id
+    ).with_for_update().first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    if user.signup_complete:
+        raise HTTPException(
+            status_code=409,
+            detail="Registration already completed"
+        )
+
+    # ── Invalidate Previous Signup Tokens ────────
+
+    invalidate_signup_tokens(
+        user_id=user_id,
+        db=db
+    )
+
+    # ── Generate Signup Token ───────────────────
+
+    now = datetime.now(timezone.utc)
+
+    expires_at = now + timedelta(
+        minutes=SIGNUP_TOKEN_EXPIRE_MINUTES
+    )
+
+    signup_token = generate_signup_token()
+
+    # ── Store Signup Token Hash ─────────────────
+
+    signup_record = SignupCookie(
+        signup_id=uuid.uuid4(),
+        user_id=user_id,
+        token_hash=hash_refresh_token(signup_token),
+        created_at=now,
+        expires_at=expires_at,
+        invalidated_at=None
+    )
+
+    db.add(signup_record)
+    db.flush()
+
+    return {
+        "signup_id": signup_record.signup_id,
+        "signup_token": signup_token,
+        "expires_at": expires_at
+    }
+
+def set_signup_cookie(
+    response: Response,
+    signup_token: str,
+    expires_at: datetime
+):
+
+    now = datetime.now(timezone.utc)
+
+    max_age = max(
+        0,
+        int(
+            (expires_at - now).total_seconds()
+        )
+    )
+
+    response.set_cookie(
+        key=SIGNUP_COOKIE_NAME,
+        value=signup_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=max_age,
+        path="/"
+    )
+
+def clear_signup_cookie(
+    response: Response
+):
+
+    response.delete_cookie(
+        key=SIGNUP_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=True,
+        samesite="lax"
+    )
+
+def get_signup_user_id(
+    request: Request,
+    db: Session = Depends(get_db)
+) -> str:
+
+    # ── Retrieve Signup Token ───────────────────
+
+    signup_token = request.cookies.get(
+        SIGNUP_COOKIE_NAME
+    )
+
+    if not signup_token:
+
+        raise HTTPException(
+            status_code=401,
+            detail="Signup token missing"
+        )
+
+    # ── Hash Signup Token ───────────────────────
+
+    token_hash = hash_refresh_token(
+        signup_token
+    )
+
+    now = datetime.now(timezone.utc)
+
+    # ── Validate Signup Token ───────────────────
+
+    signup_record = db.query(
+        SignupCookie
+    ).join(
+        Users,
+        Users.user_id == SignupCookie.user_id
+    ).filter(
+        SignupCookie.token_hash == token_hash,
+        SignupCookie.invalidated_at.is_(None),
+        SignupCookie.expires_at > now,
+        Users.signup_complete.is_(False)
+    ).first()
+
+    if not signup_record:
+
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired signup token"
+        )
+
+    return str(signup_record.user_id)
 
 # ══════════════════════════════════════════════════
 # COOKIE MANAGEMENT
@@ -402,95 +577,346 @@ def create_refresh_token(data: dict):
 
 @router.get("/auth/google")
 def login_page():
+
+    # ── Generate OAuth State ─────────────────────
+
+    state = secrets.token_urlsafe(32)
+
+    # ── Google OAuth Parameters ──────────────────
+
     query_params = {
         "client_id": GOOGLE_CLIENT_ID,
         "redirect_uri": REDIRECT_URI,
         "response_type": "code",
-        "scope": "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
-        "access_type": "offline",
+        "scope": (
+            "openid "
+            "https://www.googleapis.com/auth/userinfo.email "
+            "https://www.googleapis.com/auth/userinfo.profile"
+        ),
         "prompt": "consent",
+        "state": state
     }
-    url = f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(query_params)}"
-    return RedirectResponse(url)
+
+    url = (
+        "https://accounts.google.com/o/oauth2/v2/auth"
+        f"?{urlencode(query_params)}"
+    )
+
+    response = RedirectResponse(
+        url=url,
+        status_code=302
+    )
+
+    # ── Store Temporary OAuth State ──────────────
+
+    response.set_cookie(
+        key=GOOGLE_STATE_COOKIE_NAME,
+        value=state,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=GOOGLE_STATE_EXPIRE_MINUTES * 60,
+        path="/auth/google/callback"
+    )
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
 
 
 @router.get("/auth/google/callback")
-async def retrieve_information(code: str, db: Session = Depends(get_db)):
-    token_url = "https://oauth2.googleapis.com/token"
-    data = {
-        "code": code,
-        "client_id": GOOGLE_CLIENT_ID,
-        "client_secret": GOOGLE_CLIENT_SECRET,
-        "redirect_uri": REDIRECT_URI,
-        "grant_type": "authorization_code",
-    }
+async def retrieve_information(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: Session = Depends(get_db)
+):
 
-    async with httpx.AsyncClient() as client:
-        client_data = await client.post(token_url, data=data)
-        if client_data.status_code != 200:
-            return RedirectResponse(url=f"{FRONTEND_URL}/error.html")
+    # ── Error Response Helper ────────────────────
 
-        info = client_data.json()
-        google_access_token = info.get("access_token")
-        if not google_access_token:
-            return RedirectResponse(url=f"{FRONTEND_URL}/error.html")
+    def authentication_error():
 
-        userinfo_url = "https://openidconnect.googleapis.com/v1/userinfo"
-        information = await client.get(
-            userinfo_url, headers={"Authorization": f"Bearer {google_access_token}"}
+        response = RedirectResponse(
+            url=f"{FRONTEND_URL}/error.html",
+            status_code=302
         )
-        if information.status_code != 200:
-            return RedirectResponse(url=f"{FRONTEND_URL}/error.html")
 
-        google_user = information.json()
-        google_sub = google_user.get("sub")
-        email = google_user.get("email")
-        picture = google_user.get("picture")
+        response.delete_cookie(
+            key=GOOGLE_STATE_COOKIE_NAME,
+            path="/auth/google/callback",
+            httponly=True,
+            secure=True,
+            samesite="lax"
+        )
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return response
+
+    # ── Validate OAuth State ─────────────────────
+
+    stored_state = request.cookies.get(
+        GOOGLE_STATE_COOKIE_NAME
+    )
+
+    if (
+        error
+        or not code
+        or not state
+        or not stored_state
+        or not secrets.compare_digest(
+            state.encode("utf-8"),
+            stored_state.encode("utf-8")
+        )
+    ):
+        return authentication_error()
 
     try:
-        user = db.query(Users).filter(Users.google_sub == google_sub).first()
+
+        # ── Exchange Google Authorization Code ───
+
+        token_url = "https://oauth2.googleapis.com/token"
+
+        data = {
+            "code": code,
+            "client_id": GOOGLE_CLIENT_ID,
+            "client_secret": GOOGLE_CLIENT_SECRET,
+            "redirect_uri": REDIRECT_URI,
+            "grant_type": "authorization_code"
+        }
+
+        async with httpx.AsyncClient(
+            timeout=15.0
+        ) as client:
+
+            client_data = await client.post(
+                token_url,
+                data=data
+            )
+
+            if client_data.status_code != 200:
+                return authentication_error()
+
+            info = client_data.json()
+
+            google_access_token = info.get(
+                "access_token"
+            )
+
+            if not google_access_token:
+                return authentication_error()
+
+            # ── Retrieve Google User Information ─
+
+            userinfo_url = (
+                "https://openidconnect.googleapis.com/v1/userinfo"
+            )
+
+            information = await client.get(
+                userinfo_url,
+                headers={
+                    "Authorization": (
+                        f"Bearer {google_access_token}"
+                    )
+                }
+            )
+
+            if information.status_code != 200:
+                return authentication_error()
+
+            google_user = information.json()
+
+            google_sub = google_user.get("sub")
+            email = google_user.get("email")
+            picture = google_user.get("picture")
+
+            email_verified = google_user.get(
+                "email_verified"
+            )
+
+            if (
+                not google_sub
+                or not email
+                or email_verified is not True
+            ):
+                return authentication_error()
+
+        # ── Retrieve Existing ApplyJo User ────────
+
+        user = db.query(Users).filter(
+            Users.google_sub == google_sub
+        ).with_for_update().first()
+
+        # ── Create New User ───────────────────────
 
         if not user:
+
             user = Users(
                 google_sub=google_sub,
                 email=email,
                 profile_photo_url=picture,
-                signup_complete=False,
+                signup_complete=False
             )
+
             db.add(user)
-            db.commit()
-            db.refresh(user)
+            db.flush()
+
+        # ── Update Existing User ─────────────────
+
         else:
+
             user.email = email
             user.profile_photo_url = picture
-            db.commit()
 
-        access_token = create_access_token({"sub": str(user.user_id)})
-        refresh_token = create_refresh_token({"sub": str(user.user_id)})
+        user_id = str(user.user_id)
 
-        db_refresh_token = RefreshToken(
-            user_id=str(user.user_id),
-            token=refresh_token,
-            is_valid=True,
-            expires_at=datetime.utcnow() + timedelta(days=7),
-        )
-        db.add(db_refresh_token)
-        db.commit()
+        # ══════════════════════════════════════════
+        # COMPLETED REGISTRATION
+        # ══════════════════════════════════════════
 
         if user.signup_complete:
-            redirect_url = f"{FRONTEND_URL}/emails.html"
+
+            # ── Create Production Session ────────
+
+            authentication_session = create_user_session(
+                user_id=user_id,
+                request=request,
+                db=db
+            )
+
+            # ── Invalidate Remaining Signup Tokens
+
+            invalidate_signup_tokens(
+                user_id=user_id,
+                db=db
+            )
+
+            # ── Redirect to Apply Dashboard ───────
+
+            response = RedirectResponse(
+                url=f"{FRONTEND_URL}/apply.html",
+                status_code=302
+            )
+
+            # ── Issue Access Cookie ───────────────
+
+            set_access_cookie(
+                response=response,
+                access_token=authentication_session[
+                    "access_token"
+                ],
+                session_expires_at=authentication_session[
+                    "expires_at"
+                ]
+            )
+
+            # ── Issue Refresh Cookie ──────────────
+
+            set_refresh_cookie(
+                response=response,
+                refresh_token=authentication_session[
+                    "refresh_token"
+                ],
+                session_expires_at=authentication_session[
+                    "expires_at"
+                ]
+            )
+
+            # ── Remove Signup Cookie ──────────────
+
+            clear_signup_cookie(
+                response=response
+            )
+
+        # ══════════════════════════════════════════
+        # INCOMPLETE REGISTRATION
+        # ══════════════════════════════════════════
+
         else:
-            redirect_url = f"{FRONTEND_URL}/signup.html"
-        response = RedirectResponse(url=redirect_url, status_code=302)
-        response.set_cookie("access_token", access_token, httponly=True, samesite="none", secure=True, max_age=1200, domain=".applyjo.com")
-        response.set_cookie("refresh_token", refresh_token, httponly=True, samesite="none", secure=True, max_age=604800, domain=".applyjo.com")
+
+            # ── Create Temporary Signup Session ──
+
+            signup_session = create_signup_session(
+                user_id=user_id,
+                db=db
+            )
+
+            # ── Redirect to Signup ────────────────
+
+            response = RedirectResponse(
+                url=f"{FRONTEND_URL}/signup.html",
+                status_code=302
+            )
+
+            # ── Remove Existing Production Cookies
+
+            clear_authentication_cookies(
+                response=response
+            )
+
+            # ── Issue Signup Cookie ───────────────
+
+            set_signup_cookie(
+                response=response,
+                signup_token=signup_session[
+                    "signup_token"
+                ],
+                expires_at=signup_session[
+                    "expires_at"
+                ]
+            )
+
+        # ── Remove Temporary OAuth State Cookie ──
+
+        response.delete_cookie(
+            key=GOOGLE_STATE_COOKIE_NAME,
+            path="/auth/google/callback",
+            httponly=True,
+            secure=True,
+            samesite="lax"
+        )
+
+        # ── Remove Legacy Authentication Cookies ─
+
+        response.delete_cookie(
+            key="access_token",
+            domain=".applyjo.com",
+            path="/",
+            httponly=True,
+            secure=True,
+            samesite="none"
+        )
+
+        response.delete_cookie(
+            key="refresh_token",
+            domain=".applyjo.com",
+            path="/",
+            httponly=True,
+            secure=True,
+            samesite="none"
+        )
+
+        # ── Prevent Response Caching ──────────────
+
+        response.headers["Cache-Control"] = "no-store"
+
+        # ── Commit All Database Changes ──────────
+
+        db.commit()
+
         return response
 
     except Exception as e:
-        print(f"Auth error: {e}")
-        db.rollback()
-        return RedirectResponse(url=f"{FRONTEND_URL}/error.html")
 
+        db.rollback()
+
+        print(
+            f"Google authentication failed: "
+            f"{type(e).__name__}"
+        )
+
+        return authentication_error()
 
 @router.post("/auth/refresh")
 async def refresh_tokens(request: Request, db: Session = Depends(get_db)):
@@ -532,3 +958,15 @@ async def refresh_tokens(request: Request, db: Session = Depends(get_db)):
     response.set_cookie("access_token", new_access_token, httponly=True, samesite="none", secure=True, max_age=1200, domain=".applyjo.com")
     response.set_cookie("refresh_token", new_refresh_token, httponly=True, samesite="none", secure=True, max_age=604800, domain=".applyjo.com")
     return response
+
+@router.post("/auth/signup/session")
+def verify_signup_session(
+    response: Response,
+    user_id: str = Depends(get_signup_user_id)
+):
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return {
+        "authenticated": True
+    }

@@ -291,6 +291,76 @@ class RefreshCookie(Base):
         ),
     )
 
+class SignupCookie(Base):
+
+    __tablename__ = "signup_cookie"
+
+    signup_id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()")
+    )
+
+    user_id = Column(
+        String,
+        ForeignKey(
+            "users.user_id",
+            ondelete="CASCADE"
+        ),
+        nullable=False
+    )
+
+    token_hash = Column(
+        String(64),
+        nullable=False,
+        unique=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text(
+            "(NOW() + INTERVAL '60 minutes')"
+        )
+    )
+
+    invalidated_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    __table_args__ = (
+
+        CheckConstraint(
+            "token_hash ~ '^[0-9a-f]{64}$'",
+            name="valid_signup_cookie_hash"
+        ),
+
+        CheckConstraint(
+            """
+            expires_at > created_at
+            AND expires_at <= created_at + INTERVAL '60 minutes'
+            """,
+            name="valid_signup_cookie_expiration"
+        ),
+
+        Index(
+            "idx_signup_cookie_user_id",
+            "user_id"
+        ),
+
+        Index(
+            "idx_signup_cookie_expiration",
+            "expires_at"
+        ),
+    )
+
 class Jobs(Base):
     __tablename__ = "jobs"
 
