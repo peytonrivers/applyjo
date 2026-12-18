@@ -4472,3 +4472,362 @@ def update_apply_filters(
             status_code=500,
             detail="Unable to update filters."
         )
+
+
+# ============================================================
+# APPLICATIONS FASTAPI SECTION
+# ============================================================
+
+@app.get("/applications")
+def get_applications(
+    response: Response,
+
+    limit: int = Query(default=20, ge=1, le=50),
+
+    status: Literal[
+        "all",
+        "submitted",
+        "queued",
+        "rejected"
+    ] = "all",
+
+    sort: Literal[
+        "recent",
+        "oldest",
+        "company_asc",
+        "company_desc"
+    ] = "recent",
+
+    q: str = Query(default="", max_length=250),
+
+    before_swiped_at: datetime | None = None,
+    before_job_id: UUID | None = None,
+    before_company_name: str | None = None,
+
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    response.headers["Cache-Control"] = "private, no-store"
+
+    try:
+
+        # ── Company Sorting Expression ──────────────
+
+        company_sort = func.lower(Jobs.company_name)
+
+
+        # ── Retrieve User Applications ───────────────
+
+        query = (
+            db.query(
+                UserJobs.job_id,
+                UserJobs.status,
+                UserJobs.swiped_at,
+                UserJobs.submitted_at,
+                Jobs.company_name,
+                Jobs.company_position,
+                Jobs.state,
+                Jobs.level,
+                company_sort.label("company_sort_name")
+            )
+            .join(
+                Jobs,
+                Jobs.job_id == UserJobs.job_id
+            )
+            .filter(
+                UserJobs.user_id == user_id,
+                UserJobs.status.in_([
+                    "submitted",
+                    "queued",
+                    "rejected"
+                ])
+            )
+        )
+
+
+        # ── Application Status Filter ───────────────
+
+        if status != "all":
+
+            query = query.filter(
+                UserJobs.status == status
+            )
+
+
+        # ── Case-Insensitive Search ──────────────────
+
+        search = q.strip()
+
+        if search:
+
+            search = (
+                search.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+
+            search_pattern = f"%{search}%"
+
+            query = query.filter(
+                or_(
+                    Jobs.company_name.ilike(
+                        search_pattern,
+                        escape="\\"
+                    ),
+                    Jobs.company_position.ilike(
+                        search_pattern,
+                        escape="\\"
+                    )
+                )
+            )
+
+
+        # ── Validate Pagination Cursor ──────────────
+
+        has_cursor = any(
+            value is not None
+            for value in (
+                before_swiped_at,
+                before_job_id,
+                before_company_name
+            )
+        )
+
+        if has_cursor:
+
+            if (
+                before_swiped_at is None
+                or before_job_id is None
+            ):
+
+                raise HTTPException(
+                    status_code=400,
+                    detail="Incomplete pagination cursor."
+                )
+
+            if before_swiped_at.utcoffset() is None:
+
+                raise HTTPException(
+                    status_code=400,
+                    detail="Cursor must include a timezone."
+                )
+
+            if sort in ("company_asc", "company_desc"):
+
+                if before_company_name is None:
+
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Company pagination cursor is required."
+                    )
+
+            elif before_company_name is not None:
+
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid cursor for selected sorting."
+                )
+
+
+        # ── Timestamp Pagination Expressions ────────
+
+        timestamp_columns = tuple_(
+            UserJobs.swiped_at,
+            UserJobs.job_id
+        )
+
+        timestamp_cursor = None
+
+        if has_cursor:
+
+            timestamp_cursor = tuple_(
+                before_swiped_at,
+                before_job_id
+            )
+
+
+        # ====================================================
+        # MOST RECENT
+        # ====================================================
+
+        if sort == "recent":
+
+            if has_cursor:
+
+                query = query.filter(
+                    timestamp_columns < timestamp_cursor
+                )
+
+            query = query.order_by(
+                UserJobs.swiped_at.desc(),
+                UserJobs.job_id.desc()
+            )
+
+
+        # ====================================================
+        # OLDEST FIRST
+        # ====================================================
+
+        elif sort == "oldest":
+
+            if has_cursor:
+
+                query = query.filter(
+                    timestamp_columns > timestamp_cursor
+                )
+
+            query = query.order_by(
+                UserJobs.swiped_at.asc(),
+                UserJobs.job_id.asc()
+            )
+
+
+        # ====================================================
+        # COMPANY A–Z
+        # ====================================================
+
+        elif sort == "company_asc":
+
+            if has_cursor:
+
+                query = query.filter(
+                    or_(
+                        company_sort > before_company_name,
+
+                        (
+                            (company_sort == before_company_name)
+                            &
+                            (timestamp_columns < timestamp_cursor)
+                        )
+                    )
+                )
+
+            query = query.order_by(
+                company_sort.asc(),
+                UserJobs.swiped_at.desc(),
+                UserJobs.job_id.desc()
+            )
+
+
+        # ====================================================
+        # COMPANY Z–A
+        # ====================================================
+
+        elif sort == "company_desc":
+
+            if has_cursor:
+
+                query = query.filter(
+                    or_(
+                        company_sort < before_company_name,
+
+                        (
+                            (company_sort == before_company_name)
+                            &
+                            (timestamp_columns < timestamp_cursor)
+                        )
+                    )
+                )
+
+            query = query.order_by(
+                company_sort.desc(),
+                UserJobs.swiped_at.desc(),
+                UserJobs.job_id.desc()
+            )
+
+
+        # ── Retrieve Applications ───────────────────
+
+        results = (
+            query
+            .limit(limit + 1)
+            .all()
+        )
+
+
+        # ── Determine Whether More Applications Exist
+
+        has_more = len(results) > limit
+
+        results = results[:limit]
+
+
+        # ── Format Applications ─────────────────────
+
+        items = []
+
+        for row in results:
+
+            application_status = (
+                row.status.value
+                if hasattr(row.status, "value")
+                else row.status
+            )
+
+            items.append({
+                "job_id": str(row.job_id),
+
+                "company_name": row.company_name,
+
+                "company_position": row.company_position,
+
+                "state": row.state,
+
+                "level": row.level,
+
+                "status": application_status,
+
+                "swiped_at": row.swiped_at.isoformat(),
+
+                "submitted_at": (
+                    row.submitted_at.isoformat()
+                    if row.submitted_at is not None
+                    else None
+                )
+            })
+
+
+        # ── Generate Next Pagination Cursor ─────────
+
+        next_cursor = None
+
+        if has_more and results:
+
+            last_application = results[-1]
+
+            next_cursor = {
+                "swiped_at": (
+                    last_application.swiped_at.isoformat()
+                ),
+
+                "job_id": str(last_application.job_id)
+            }
+
+            if sort in ("company_asc", "company_desc"):
+
+                next_cursor["company_name"] = (
+                    last_application.company_sort_name
+                )
+
+
+        # ── Return Applications ─────────────────────
+
+        return {
+            "items": items,
+            "next_cursor": next_cursor,
+            "has_more": has_more
+        }
+
+
+    except HTTPException:
+        raise
+
+    except Exception:
+
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve applications."
+        )
