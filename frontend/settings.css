@@ -148,7 +148,7 @@ input[type=radio],input[type=checkbox] { accent-color:var(--active); width:18px;
 .plan-heading p { margin:0; color:var(--muted); font-size:.85rem; }
 .free-plan,.plan-option { position:relative; border:1px solid #cdd7e4; border-radius:14px; background:#ffffff80; padding:16px 10px; text-align:center; min-width:0; }
 .free-plan { margin:12px 0; }
-.current-plan { border:2px solid var(--active); background:#e0edff; }
+.current-plan { border:2px solid var(--active); background:#f78994; }
 .plan-badge { position:absolute; top:0; left:50%; transform:translate(-50%,-50%); border-radius:999px; padding:4px 12px; background:var(--active); color:white; font-size:.72rem; font-weight:600; white-space:nowrap; }
 .plan-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
 .free-plan h3,.plan-option h3 { margin:0 0 6px; font-size:1.1rem; letter-spacing:-.025em; }
