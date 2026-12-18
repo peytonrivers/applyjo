@@ -1,0 +1,1605 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+
+/* ============================================================
+   GLOBAL STYLING
+   ============================================================ */
+
+:root {
+    --blue: #308ae4;
+    --active: #0869ed;
+    --text: #101114;
+    --border: rgba(16, 17, 20, .1);
+    --muted: #697383;
+
+    --green: #168321;
+    --yellow: #bd8900;
+    --red: #c71929;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    font-family: Inter, system-ui, -apple-system,
+                 Segoe UI, Roboto, Arial, sans-serif;
+    font-size: clamp(15px, 1.8vw, 18px);
+}
+
+body {
+    margin: 0;
+    color: var(--text);
+    background: linear-gradient(
+        135deg,
+        #e8f5ff 0%,
+        #fff 50%,
+        #f0f8ff 100%
+    );
+    min-height: 100dvh;
+}
+
+button,
+input,
+select {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+    cursor: default;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+article:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+}
+
+.container,
+.header-box,
+.nav-inner {
+    width: min(1100px, calc(100% - 32px));
+    margin: auto;
+}
+
+
+/* ============================================================
+   SITE HEADER
+
+   Same styling as emails.css.
+   ============================================================ */
+
+.site-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(255, 255, 255, .9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 3px 12px #308ae41a;
+}
+
+.header-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0;
+}
+
+.header-box-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.brand {
+    font-size: 1.45rem;
+    font-weight: 700;
+    letter-spacing: -.04em;
+    text-decoration: none;
+    color: var(--text);
+}
+
+.brand-blue {
+    color: var(--active);
+}
+
+.brand-icon {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+
+/* ============================================================
+   USER PROFILE
+
+   Same styling as emails.css.
+   ============================================================ */
+
+.profile {
+    position: relative;
+}
+
+.avatar {
+    display: grid;
+    place-items: center;
+    background: var(--active);
+    color: white;
+    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+    font-weight: 700;
+}
+
+.profile.profile-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-decoration: none;
+    color: var(--text);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.2s ease;
+}
+
+.profile.profile-link:hover {
+    opacity: 0.8;
+}
+
+.profile.profile-link:active {
+    opacity: 0.65;
+}
+
+.profile.profile-link:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 5px;
+    border-radius: 8px;
+}
+
+.profile-link .avatar {
+    flex-shrink: 0;
+}
+
+.profile-link > span:last-child {
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+
+/* ============================================================
+   MAIN PAGE CONTAINER
+   ============================================================ */
+
+.container {
+    max-width: 760px;
+
+    padding: 26px 0 calc(
+        110px + env(safe-area-inset-bottom)
+    );
+}
+
+
+/* ============================================================
+   APPLICATION STATISTICS
+   ============================================================ */
+
+.application-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+
+    padding: 10px;
+
+    background: rgba(255, 255, 255, .88);
+    border: 1px solid rgba(255, 255, 255, .95);
+    border-radius: 20px;
+
+    box-shadow:
+        0 8px 24px #308ae421,
+        0 2px 6px #308ae40d;
+}
+
+.stat-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 0;
+    min-height: 84px;
+
+    padding: 12px 4px;
+    gap: 5px;
+
+    border-radius: 13px;
+}
+
+.stat-number {
+    font-size: clamp(1.45rem, 4.5vw, 2.15rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -.045em;
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+    font-size: .85rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+
+/* Total */
+
+.stat-total {
+    background: #dbeaff;
+    color: var(--active);
+}
+
+.stat-total .stat-label {
+    color: #17457c;
+}
+
+
+/* Submitted */
+
+.stat-submitted {
+    background: #dff4df;
+    color: var(--green);
+}
+
+
+/* Queued */
+
+.stat-queued {
+    background: #fff2d3;
+    color: var(--yellow);
+}
+
+.stat-queued .stat-label {
+    color: #886200;
+}
+
+
+/* Rejected */
+
+.stat-rejected {
+    background: #fce0e3;
+    color: var(--red);
+}
+
+
+/* ============================================================
+   JOB FILTERS
+   ============================================================ */
+
+.job-filters {
+    position: relative;
+    z-index: 5;
+    margin: 24px 0 20px;
+}
+
+.filter-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.filter-group {
+    position: relative;
+    min-width: 0;
+}
+
+
+/* ============================================================
+   FILTER BUTTONS
+   ============================================================ */
+
+.filter-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+
+    width: 100%;
+    min-height: 46px;
+
+    padding: 10px 12px;
+
+    background: rgba(255, 255, 255, .95);
+    border: 1px solid #dbe7f6;
+    border-radius: 999px;
+
+    box-shadow: 0 4px 12px #308ae41c;
+
+    font-size: .9rem;
+    font-weight: 600;
+
+    transition:
+        background .18s ease,
+        border-color .18s ease,
+        box-shadow .18s ease;
+}
+
+.filter-button > span {
+    white-space: nowrap;
+}
+
+.filter-button > svg {
+    width: 21px;
+    height: 21px;
+}
+
+.filter-button .filter-chevron {
+    width: 15px;
+    height: 15px;
+
+    transition: transform .2s ease;
+}
+
+.filter-button:hover:not(:disabled) {
+    background: #f5faff;
+    border-color: #a9cef5;
+}
+
+.filter-button[aria-expanded="true"] {
+    background: #e8f2ff;
+    border-color: var(--blue);
+    color: var(--active);
+}
+
+.filter-button[aria-expanded="true"] .filter-chevron {
+    transform: rotate(180deg);
+}
+
+.filter-button:disabled {
+    opacity: .6;
+}
+
+
+/* ============================================================
+   FILTER DROPDOWN PANELS
+   ============================================================ */
+
+.filter-options {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 0;
+
+    width: 280px;
+    max-width: calc(100vw - 32px);
+
+    padding: 16px;
+
+    background: white;
+    border: 1px solid #dbe7f6;
+    border-radius: 16px;
+
+    box-shadow:
+        0 14px 35px #1011141c,
+        0 4px 12px #308ae415;
+
+    z-index: 6;
+}
+
+.filter-group:nth-child(3) .filter-options,
+.filter-group:nth-child(4) .filter-options {
+    left: auto;
+    right: 0;
+}
+
+.filter-options h2 {
+    margin: 0 0 12px;
+
+    font-size: .95rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+}
+
+.filter-option-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    max-height: 280px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    scrollbar-width: thin;
+    scrollbar-color: #c6d5e8 transparent;
+}
+
+
+/* ============================================================
+   FILTER CHECKBOXES AND RADIO BUTTONS
+
+   JavaScript dynamically creates the option labels.
+   ============================================================ */
+
+.filter-option-list label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    min-height: 38px;
+    padding: 9px 8px;
+
+    border-radius: 8px;
+
+    font-size: .83rem;
+    line-height: 1.4;
+
+    cursor: pointer;
+    transition: background .15s ease;
+}
+
+.filter-option-list label:hover {
+    background: #f0f6ff;
+}
+
+.filter-option-list label:has(input:checked) {
+    background: #eaf3ff;
+    color: #0757bc;
+}
+
+.filter-option-list input[type="checkbox"],
+.filter-option-list input[type="radio"] {
+    width: 17px;
+    height: 17px;
+
+    margin: 0;
+
+    flex-shrink: 0;
+    accent-color: var(--active);
+    cursor: pointer;
+}
+
+
+/* ============================================================
+   CANCEL AND SAVE BUTTONS
+   ============================================================ */
+
+.filter-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+
+    margin-top: 13px;
+}
+
+.cancel-button,
+.save-button {
+    min-width: 100px;
+    min-height: 40px;
+
+    padding: 9px 22px;
+
+    border-radius: 999px;
+
+    font-size: .85rem;
+    font-weight: 600;
+
+    transition:
+        background .18s ease,
+        opacity .18s ease,
+        transform .18s ease;
+}
+
+.cancel-button {
+    color: #515c6c;
+    background: white;
+    border: 1px solid #cdd9e8;
+}
+
+.cancel-button:hover:not(:disabled) {
+    background: #eef3f9;
+}
+
+.save-button {
+    color: white;
+    background: var(--active);
+    border: 1px solid var(--active);
+
+    box-shadow: 0 4px 10px #0869ed25;
+}
+
+.save-button:hover:not(:disabled) {
+    background: #005bd4;
+}
+
+.cancel-button:active:not(:disabled),
+.save-button:active:not(:disabled) {
+    transform: scale(.97);
+}
+
+.cancel-button:disabled {
+    opacity: .5;
+}
+
+.save-button:disabled {
+    opacity: .45;
+    box-shadow: none;
+}
+
+
+/* ============================================================
+   FILTER STATUS
+   ============================================================ */
+
+.filter-status {
+    margin: 9px 0 0;
+
+    color: var(--muted);
+    font-size: .8rem;
+    text-align: right;
+}
+
+.filter-status:empty {
+    display: none;
+}
+
+.filter-status.is-error {
+    color: var(--red);
+}
+
+
+/* ============================================================
+   JOB SWIPING SECTION
+   ============================================================ */
+
+.job-demo {
+    position: relative;
+    width: 100%;
+
+    margin: 0 auto;
+
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.job-demo-wrapper {
+    position: relative;
+
+    width: 100%;
+    max-width: 650px;
+
+    margin: 0 auto;
+}
+
+
+/* ============================================================
+   JOB CARD
+   ============================================================ */
+
+.job-demo-card {
+    position: relative;
+
+    width: 100%;
+
+    background: white;
+    border: 4px solid rgba(255, 255, 255, .95);
+    border-radius: 30px;
+
+    box-shadow:
+        0 16px 36px #308ae42b,
+        0 5px 12px #308ae417;
+
+    isolation: isolate;
+
+    touch-action: pan-y;
+
+    cursor: grab;
+
+    transform-origin: center 75%;
+
+    transition:
+        transform .25s ease,
+        opacity .25s ease;
+
+    will-change: transform;
+}
+
+.job-demo-card.is-dragging {
+    cursor: grabbing;
+    transition: none;
+}
+
+.job-demo-card.demo-reset {
+    transition: none !important;
+    animation: none !important;
+}
+
+
+/* ============================================================
+   JOB BACKGROUND IMAGE
+   ============================================================ */
+
+.job-demo-image {
+    position: relative;
+
+    width: 100%;
+    aspect-ratio: 1.95 / 1;
+
+    background: linear-gradient(
+        135deg,
+        #dbeaff,
+        #edf5ff
+    );
+
+    border-radius: 26px 26px 0 0;
+}
+
+.job-demo-image > img {
+    display: block;
+
+    width: 100%;
+    height: 100%;
+
+    object-fit: cover;
+    object-position: center;
+
+    border-radius: inherit;
+
+    pointer-events: none;
+    -webkit-user-drag: none;
+}
+
+.job-demo-image > img:not([src]),
+.job-demo-image > img[src=""] {
+    visibility: hidden;
+}
+
+
+/* ============================================================
+   SWIPE ACTION BUTTONS
+
+   LEFT:  Thumbs Down
+   RIGHT: Thumbs Up
+   ============================================================ */
+
+.job-demo-actions {
+    position: absolute;
+
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 0 22px;
+
+    transform: translateY(32%);
+
+    z-index: 3;
+
+    pointer-events: none;
+}
+
+.job-demo-action {
+    display: grid;
+    place-items: center;
+
+    width: clamp(64px, 13vw, 88px);
+    height: clamp(64px, 13vw, 88px);
+
+    padding: 0;
+
+    border-radius: 50%;
+
+    background: white;
+
+    box-shadow:
+        0 0 0 5px white,
+        0 5px 14px #10111420;
+
+    pointer-events: auto;
+
+    transition:
+        transform .18s ease,
+        background .18s ease,
+        box-shadow .18s ease;
+}
+
+.job-demo-action svg {
+    width: 43%;
+    height: 43%;
+
+    fill: currentColor;
+    stroke: none;
+}
+
+
+/* Thumbs Down */
+
+.job-demo-dislike {
+    order: 0;
+
+    color: #969da6;
+    border: 4px solid #969da6;
+}
+
+.job-demo-dislike:hover:not(:disabled) {
+    background: #f1f3f5;
+    transform: scale(1.07);
+}
+
+
+/* Thumbs Up */
+
+.job-demo-like {
+    order: 1;
+
+    color: var(--active);
+    border: 4px solid var(--active);
+}
+
+.job-demo-like:hover:not(:disabled) {
+    background: #edf5ff;
+    transform: scale(1.07);
+}
+
+.job-demo-action:active:not(:disabled) {
+    transform: scale(.92);
+}
+
+.job-demo-action:disabled {
+    opacity: .55;
+}
+
+
+/* ============================================================
+   JOB INFORMATION
+   ============================================================ */
+
+.job-demo-information {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+
+    min-height: 220px;
+
+    margin-top: -5px;
+
+    padding: 48px 18px 30px;
+
+    background: white;
+
+    border-radius: 24px 24px 26px 26px;
+
+    z-index: 1;
+}
+
+
+/* ============================================================
+   COMPANY / STATE / LEVEL
+   ============================================================ */
+
+.job-demo-details {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    width: 100%;
+
+    align-items: stretch;
+}
+
+.job-demo-detail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+
+    min-width: 0;
+
+    padding: 3px 9px;
+    gap: 9px;
+
+    text-align: center;
+}
+
+.job-demo-detail + .job-demo-detail {
+    border-left: 1px solid #e0e3e8;
+}
+
+.job-demo-label {
+    font-size: .9rem;
+    font-weight: 400;
+    color: #737982;
+}
+
+.job-demo-value {
+    font-size: .95rem;
+    font-weight: 600;
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* ============================================================
+   JOB POSITION
+   ============================================================ */
+
+.job-demo-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-height: 90px;
+
+    margin: 20px 0 0;
+
+    color: var(--active);
+
+    font-size: clamp(1.65rem, 5vw, 2.65rem);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -.045em;
+
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+
+/* ============================================================
+   SWIPE FEEDBACK
+
+   JavaScript applies:
+       visible
+       is-apply
+       is-skip
+   ============================================================ */
+
+.job-demo-feedback {
+    position: absolute;
+
+    top: 20px;
+    left: 50%;
+
+    width: max-content;
+    max-width: calc(100% - 32px);
+
+    padding: 12px 20px;
+
+    border: 2px solid transparent;
+    border-radius: 14px;
+
+    font-size: clamp(.9rem, 3vw, 1.2rem);
+    font-weight: 700;
+    text-align: center;
+
+    opacity: 0;
+
+    transform: translate(-50%, -8px) scale(.95);
+
+    pointer-events: none;
+
+    z-index: 4;
+
+    transition:
+        opacity .15s ease,
+        transform .15s ease;
+}
+
+.job-demo-feedback.visible {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+}
+
+.job-demo-feedback.is-apply {
+    color: #08723a;
+    background: rgba(226, 250, 233, .97);
+    border-color: #22a45d;
+
+    box-shadow: 0 5px 18px #16832125;
+}
+
+.job-demo-feedback.is-skip {
+    color: #535c69;
+    background: rgba(245, 247, 250, .97);
+    border-color: #969da6;
+
+    box-shadow: 0 5px 18px #10111415;
+}
+
+
+/* ============================================================
+   SWIPE ANIMATIONS
+   ============================================================ */
+
+.job-demo-card.swipe-right {
+    animation: swipeRight .45s ease-in forwards;
+    pointer-events: none;
+}
+
+.job-demo-card.swipe-left {
+    animation: swipeLeft .45s ease-in forwards;
+    pointer-events: none;
+}
+
+@keyframes swipeRight {
+
+    from {
+        opacity: 1;
+    }
+
+    to {
+        transform: translate3d(115%, 25px, 0)
+                   rotate(20deg);
+        opacity: 0;
+    }
+
+}
+
+@keyframes swipeLeft {
+
+    from {
+        opacity: 1;
+    }
+
+    to {
+        transform: translate3d(-115%, 25px, 0)
+                   rotate(-20deg);
+        opacity: 0;
+    }
+
+}
+
+
+/* Prevent swiping animations from creating horizontal scrolling */
+
+html,
+body {
+    overflow-x: clip;
+}
+
+
+/* ============================================================
+   JOB PROGRESS INDICATORS
+   ============================================================ */
+
+.job-demo-progress {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 9px;
+
+    margin-top: 24px;
+}
+
+.job-demo-dot {
+    display: block;
+
+    width: 9px;
+    height: 9px;
+
+    border-radius: 999px;
+    background: #ccd8e7;
+
+    transition:
+        width .2s ease,
+        background .2s ease;
+}
+
+.job-demo-dot.active {
+    width: 28px;
+    background: var(--active);
+}
+
+
+/* ============================================================
+   LOADING / EMPTY / ERROR STATE
+
+   Uses the same card area as the swipeable job card.
+   ============================================================ */
+
+.job-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    gap: 16px;
+
+    width: 100%;
+    min-height: 400px;
+
+    padding: 42px 24px;
+
+    background: rgba(255, 255, 255, .95);
+
+    border: 4px solid white;
+    border-radius: 30px;
+
+    box-shadow:
+        0 16px 36px #308ae425,
+        0 5px 12px #308ae412;
+
+    text-align: center;
+}
+
+.job-placeholder h2 {
+    margin: 0;
+
+    font-size: clamp(1.4rem, 4vw, 1.9rem);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -.035em;
+}
+
+.job-placeholder p {
+    max-width: 360px;
+
+    margin: 0;
+
+    color: var(--muted);
+
+    font-size: .9rem;
+    line-height: 1.65;
+}
+
+
+/* ============================================================
+   LOADING SPINNER
+   ============================================================ */
+
+.job-spinner {
+    width: 46px;
+    height: 46px;
+
+    margin-bottom: 8px;
+
+    border: 4px solid #dbeaff;
+    border-top-color: var(--active);
+    border-radius: 50%;
+
+    animation: spinnerRotate .8s linear infinite;
+}
+
+@keyframes spinnerRotate {
+
+    to {
+        transform: rotate(360deg);
+    }
+
+}
+
+
+/* ============================================================
+   EMPTY STATE ICON
+
+   Displayed automatically when the loading spinner is hidden.
+   ============================================================ */
+
+.job-placeholder:has(.job-spinner[hidden])::before {
+    content: "";
+
+    display: block;
+
+    width: 76px;
+    height: 76px;
+
+    margin-bottom: 6px;
+
+    border-radius: 50%;
+
+    background-color: #e8f2ff;
+
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230869ed' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='18' height='14' rx='2'/%3E%3Cpath d='M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M10 13v2h4v-2'/%3E%3C/svg%3E");
+
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 38px;
+}
+
+
+/* ============================================================
+   RETRY / CHECK FOR NEW JOBS BUTTON
+   ============================================================ */
+
+.retry-button {
+    min-width: 160px;
+
+    margin-top: 6px;
+    padding: 12px 24px;
+
+    background: var(--active);
+    color: white;
+
+    border: 0;
+    border-radius: 999px;
+
+    font-size: .9rem;
+    font-weight: 600;
+
+    box-shadow: 0 5px 12px #0869ed25;
+
+    transition:
+        background .18s ease,
+        transform .18s ease;
+}
+
+.retry-button:hover:not(:disabled) {
+    background: #005bd4;
+}
+
+.retry-button:active:not(:disabled) {
+    transform: scale(.97);
+}
+
+.retry-button:disabled {
+    opacity: .5;
+}
+
+
+/* ============================================================
+   SWIPE TOAST NOTIFICATION
+   ============================================================ */
+
+.swipe-toast {
+    position: fixed;
+
+    left: 50%;
+
+    bottom: calc(
+        100px + env(safe-area-inset-bottom)
+    );
+
+    transform: translateX(-50%);
+
+    z-index: 30;
+
+    width: max-content;
+    max-width: calc(100% - 32px);
+
+    padding: 12px 22px;
+
+    background: #172333;
+    color: white;
+
+    border-radius: 14px;
+
+    box-shadow: 0 8px 24px #10111426;
+
+    font-size: .85rem;
+    font-weight: 600;
+    line-height: 1.4;
+
+    text-align: center;
+
+    pointer-events: none;
+
+    animation: toastAppear .2s ease-out;
+}
+
+.swipe-toast.is-success {
+    background: #168343;
+}
+
+.swipe-toast.is-error {
+    background: #c71929;
+}
+
+.swipe-toast.is-pending {
+    background: #916400;
+}
+
+@keyframes toastAppear {
+
+    from {
+        opacity: 0;
+        transform: translate(-50%, 8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+
+}
+
+
+/* ============================================================
+   BOTTOM NAVIGATION
+
+   Same styling as emails.css.
+   ============================================================ */
+
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+
+    background: rgba(255, 255, 255, .94);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid #d9e5f3;
+
+    padding: 8px 0 calc(
+        8px + env(safe-area-inset-bottom)
+    );
+}
+
+.nav-inner {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+}
+
+.nav-inner a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+
+    text-decoration: none;
+    color: #303746;
+
+    font-size: .78rem;
+
+    padding: 9px 2px;
+
+    border-radius: 14px;
+}
+
+.nav-inner a.active {
+    background: #dbeaff;
+    color: var(--active);
+    font-weight: 700;
+}
+
+.nav-inner svg {
+    width: 26px;
+    height: 26px;
+}
+
+
+/* ============================================================
+   SCREEN READER ONLY
+   ============================================================ */
+
+.sr-only {
+    position: absolute;
+
+    width: 1px;
+    height: 1px;
+
+    padding: 0;
+    margin: -1px;
+
+    overflow: hidden;
+
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+
+    white-space: nowrap;
+    border: 0;
+}
+
+
+/* ============================================================
+   MOBILE STYLING
+   ============================================================ */
+
+@media (max-width: 600px) {
+
+    .container {
+        width: calc(100% - 16px);
+        padding-top: 20px;
+    }
+
+    .header-box {
+        padding: 12px 0;
+    }
+
+
+    /* Application statistics */
+
+    .application-stats {
+        gap: 5px;
+        padding: 7px;
+        border-radius: 17px;
+    }
+
+    .stat-card {
+        min-height: 72px;
+        padding: 10px 2px;
+        border-radius: 11px;
+    }
+
+    .stat-number {
+        font-size: clamp(1.35rem, 5vw, 1.9rem);
+    }
+
+    .stat-label {
+        font-size: .75rem;
+    }
+
+
+    /* Filters */
+
+    .job-filters {
+        margin: 18px 0 18px;
+    }
+
+    .filter-row {
+        gap: 5px;
+    }
+
+    .filter-button {
+        gap: 4px;
+
+        min-height: 39px;
+        padding: 8px 4px;
+
+        font-size: .76rem;
+    }
+
+    .filter-button > svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    .filter-button .filter-chevron {
+        width: 11px;
+        height: 11px;
+    }
+
+
+    /* Mobile filter dropdowns */
+
+    .filter-group {
+        position: static;
+    }
+
+    .filter-options,
+    .filter-group:nth-child(3) .filter-options,
+    .filter-group:nth-child(4) .filter-options {
+        top: 49px;
+        left: 0;
+        right: 0;
+
+        width: 100%;
+        max-width: none;
+    }
+
+    .filter-option-list {
+        max-height: min(280px, 40dvh);
+    }
+
+    .filter-option-list label {
+        font-size: .9rem;
+        min-height: 42px;
+    }
+
+
+    /* Cancel and Save */
+
+    .filter-actions {
+        gap: 8px;
+        margin-top: 10px;
+    }
+
+    .cancel-button,
+    .save-button {
+        min-width: 86px;
+        min-height: 36px;
+
+        padding: 7px 18px;
+
+        font-size: .8rem;
+    }
+
+
+    /* Job card */
+
+    .job-demo-wrapper {
+        width: calc(100% - 8px);
+    }
+
+    .job-demo-card {
+        border-width: 3px;
+        border-radius: 25px;
+    }
+
+    .job-demo-image {
+        aspect-ratio: 1.8 / 1;
+        border-radius: 22px 22px 0 0;
+    }
+
+
+    /* Swipe buttons */
+
+    .job-demo-actions {
+        padding: 0 16px;
+    }
+
+    .job-demo-action {
+        width: 64px;
+        height: 64px;
+
+        border-width: 3px;
+
+        box-shadow:
+            0 0 0 4px white,
+            0 4px 10px #1011141a;
+    }
+
+
+    /* Job information */
+
+    .job-demo-information {
+        min-height: 180px;
+
+        padding: 39px 8px 20px;
+
+        border-radius: 20px 20px 22px 22px;
+    }
+
+    .job-demo-detail {
+        padding: 3px 5px;
+        gap: 6px;
+    }
+
+    .job-demo-label {
+        font-size: .76rem;
+    }
+
+    .job-demo-value {
+        font-size: .81rem;
+    }
+
+    .job-demo-title {
+        min-height: 70px;
+
+        margin-top: 15px;
+
+        font-size: clamp(1.5rem, 5.8vw, 2.1rem);
+    }
+
+
+    /* Job progress */
+
+    .job-demo-progress {
+        margin-top: 19px;
+        gap: 8px;
+    }
+
+    .job-demo-dot {
+        width: 8px;
+        height: 8px;
+    }
+
+    .job-demo-dot.active {
+        width: 25px;
+    }
+
+
+    /* Empty state */
+
+    .job-placeholder {
+        min-height: 350px;
+
+        padding: 30px 22px;
+
+        border-radius: 25px;
+    }
+
+    .job-placeholder p {
+        font-size: .85rem;
+    }
+
+
+    /* Bottom navigation */
+
+    .nav-inner {
+        width: calc(100% - 12px);
+    }
+
+}
+
+
+/* ============================================================
+   SMALL MOBILE SCREENS
+   ============================================================ */
+
+@media (max-width: 380px) {
+
+    .filter-row {
+        gap: 4px;
+    }
+
+    .filter-button {
+        font-size: .72rem;
+        gap: 3px;
+    }
+
+    .filter-button > svg:first-child {
+        display: none;
+    }
+
+    .stat-label {
+        font-size: .7rem;
+    }
+
+    .job-demo-value {
+        font-size: .75rem;
+    }
+
+    .job-demo-label {
+        font-size: .72rem;
+    }
+
+}
+
+
+/* ============================================================
+   DESKTOP STYLING
+   ============================================================ */
+
+@media (min-width: 601px) {
+
+    .nav-inner {
+        max-width: 650px;
+    }
+
+    .job-demo-wrapper {
+        max-width: 580px;
+    }
+
+    .job-demo-information {
+        min-height: 200px;
+    }
+
+}
+
+
+/* ============================================================
+   REDUCED MOTION ACCESSIBILITY
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+    }
+
+}

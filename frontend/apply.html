@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+  <meta charset="UTF-8" />
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0" />
+
+  <title>ApplyJo • Apply</title>
+
+  <link rel="icon"
+        href="applyjo-logo.svg"
+        type="image/svg+xml" />
+
+  <link rel="stylesheet" href="apply.css" />
+
+    <script src="vendor/dexie.min.js" defer></script>
+    <script src="style.js" defer></script>
+    <script src="apply-db.js" defer></script>
+    <script src="apply.js" defer></script>
+
+</head>
+
+<body>
+
+  <!-- ======================================================
+       SITE HEADER
+       ====================================================== -->
+
+  <header class="site-header">
+
+    <div class="header-box">
+
+      <a class="header-box-left brand" href="apply.html">
+
+        <img
+          class="brand-icon"
+          src="applyjo-logo.svg"
+          alt=""
+          width="44"
+          height="44"
+        />
+
+        <span>
+          Apply<span class="brand-blue">Jo</span>
+        </span>
+
+      </a>
+
+      <!-- User Account / Settings -->
+
+      <a
+        class="profile profile-link"
+        href="settings.html"
+        aria-label="Open account settings"
+      >
+
+        <span id="initials" class="avatar">AJ</span>
+
+        <span aria-hidden="true">⌄</span>
+
+      </a>
+
+    </div>
+
+  </header>
+
+
+  <!-- ======================================================
+       APPLY PAGE
+       ====================================================== -->
+
+  <main class="container">
+
+    <!-- ====================================================
+         APPLICATION STATISTICS
+         ==================================================== -->
+
+    <section
+      class="application-stats"
+      aria-label="Application statistics"
+    >
+
+      <div class="stat-card stat-total">
+
+        <span id="totalCount" class="stat-number">—</span>
+
+        <span class="stat-label">Total</span>
+
+      </div>
+
+      <div class="stat-card stat-submitted">
+
+        <span id="submittedCount" class="stat-number">—</span>
+
+        <span class="stat-label">Submitted</span>
+
+      </div>
+
+      <div class="stat-card stat-queued">
+
+        <span id="queuedCount" class="stat-number">—</span>
+
+        <span class="stat-label">Queued</span>
+
+      </div>
+
+      <div class="stat-card stat-rejected">
+
+        <span id="rejectedCount" class="stat-number">—</span>
+
+        <span class="stat-label">Rejected</span>
+
+      </div>
+
+    </section>
+
+
+    <!-- ====================================================
+         JOB FILTERS
+         ==================================================== -->
+
+    <section
+      id="jobFilters"
+      class="job-filters"
+      aria-label="Job filters"
+    >
+
+      <div class="filter-row">
+
+        <!-- State Filter -->
+
+        <div class="filter-group">
+
+          <button
+            id="stateFilterButton"
+            class="filter-button"
+            type="button"
+            aria-expanded="false"
+            aria-controls="stateOptions"
+            disabled
+          >
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+
+              <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z" />
+
+              <circle cx="12" cy="10" r="3" />
+
+            </svg>
+
+            <span>State</span>
+
+            <svg class="filter-chevron"
+                 viewBox="0 0 24 24"
+                 aria-hidden="true">
+
+              <path d="m6 9 6 6 6-6" />
+
+            </svg>
+
+          </button>
+
+          <div
+            id="stateOptions"
+            class="filter-options"
+            hidden
+          >
+
+            <h2>Select states</h2>
+
+            <div
+              id="stateOptionList"
+              class="filter-option-list"
+            ></div>
+
+          </div>
+
+        </div>
+
+
+        <!-- Industry Filter -->
+
+        <div class="filter-group">
+
+          <button
+            id="industryFilterButton"
+            class="filter-button"
+            type="button"
+            aria-expanded="false"
+            aria-controls="industryOptions"
+            disabled
+          >
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+
+              <path d="m2 7 10-5 10 5-10 5z" />
+
+              <path d="m2 12 10 5 10-5" />
+
+              <path d="m2 17 10 5 10-5" />
+
+            </svg>
+
+            <span>Industry</span>
+
+            <svg class="filter-chevron"
+                 viewBox="0 0 24 24"
+                 aria-hidden="true">
+
+              <path d="m6 9 6 6 6-6" />
+
+            </svg>
+
+          </button>
+
+          <div
+            id="industryOptions"
+            class="filter-options"
+            hidden
+          >
+
+            <h2>Select industry</h2>
+
+            <div
+              id="industryOptionList"
+              class="filter-option-list"
+            ></div>
+
+          </div>
+
+        </div>
+
+
+        <!-- Niche Filter -->
+
+        <div class="filter-group">
+
+          <button
+            id="nicheFilterButton"
+            class="filter-button"
+            type="button"
+            aria-expanded="false"
+            aria-controls="nicheOptions"
+            disabled
+          >
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+
+              <path d="M20 3h-7L3 13l8 8L21 11V4z" />
+
+              <circle cx="17" cy="7" r="1" />
+
+            </svg>
+
+            <span>Niche</span>
+
+            <svg class="filter-chevron"
+                 viewBox="0 0 24 24"
+                 aria-hidden="true">
+
+              <path d="m6 9 6 6 6-6" />
+
+            </svg>
+
+          </button>
+
+          <div
+            id="nicheOptions"
+            class="filter-options"
+            hidden
+          >
+
+            <h2>Select niches</h2>
+
+            <div
+              id="nicheOptionList"
+              class="filter-option-list"
+            ></div>
+
+          </div>
+
+        </div>
+
+
+        <!-- Level Filter -->
+
+        <div class="filter-group">
+
+          <button
+            id="levelFilterButton"
+            class="filter-button"
+            type="button"
+            aria-expanded="false"
+            aria-controls="levelOptions"
+            disabled
+          >
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+
+              <rect x="3" y="14" width="4" height="7" rx="1" />
+
+              <rect x="10" y="8" width="4" height="13" rx="1" />
+
+              <rect x="17" y="3" width="4" height="18" rx="1" />
+
+            </svg>
+
+            <span>Level</span>
+
+            <svg class="filter-chevron"
+                 viewBox="0 0 24 24"
+                 aria-hidden="true">
+
+              <path d="m6 9 6 6 6-6" />
+
+            </svg>
+
+          </button>
+
+          <div
+            id="levelOptions"
+            class="filter-options"
+            hidden
+          >
+
+            <h2>Select levels</h2>
+
+            <div
+              id="levelOptionList"
+              class="filter-option-list"
+            ></div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <!-- ==================================================
+           CANCEL / SAVE FILTERS
+           ================================================== -->
+
+      <div class="filter-actions">
+
+        <button
+          id="cancelFilters"
+          class="cancel-button"
+          type="button"
+          disabled
+        >
+
+          Cancel
+
+        </button>
+
+        <button
+          id="saveFilters"
+          class="save-button"
+          type="button"
+          disabled
+        >
+
+          Save
+
+        </button>
+
+      </div>
+
+      <p
+        id="filterStatus"
+        class="filter-status"
+        role="status"
+      ></p>
+
+    </section>
+
+
+    <!-- ====================================================
+         JOB SWIPING SYSTEM
+         ==================================================== -->
+
+    <section
+      class="job-demo"
+      aria-label="Available jobs"
+    >
+
+      <div class="job-demo-wrapper">
+
+        <!-- Loading / Empty / Error State -->
+
+        <div
+          id="jobPlaceholder"
+          class="job-placeholder"
+        >
+
+          <div
+            id="jobSpinner"
+            class="job-spinner"
+            aria-hidden="true"
+          ></div>
+
+          <h2 id="placeholderTitle">Loading jobs…</h2>
+
+          <p id="placeholderDescription">
+            Finding jobs that match your preferences.
+          </p>
+
+          <button
+            id="retryJobs"
+            class="retry-button"
+            type="button"
+            hidden
+          >
+
+            Try again
+
+          </button>
+
+        </div>
+
+
+        <!-- =================================================
+             SWIPEABLE JOB CARD
+             ================================================= -->
+
+        <article
+          id="demo-card"
+          class="job-demo-card"
+          tabindex="0"
+          aria-label="Job card. Swipe right to apply or left to skip."
+          hidden
+        >
+
+          <!-- Swipe Feedback -->
+
+          <div
+            id="demo-feedback"
+            class="job-demo-feedback"
+            aria-hidden="true"
+          ></div>
+
+
+          <!-- Job Background Image -->
+
+          <div class="job-demo-image">
+
+            <img
+              id="demo-image"
+              alt=""
+              draggable="false"
+            />
+
+
+            <!-- =============================================
+                 SWIPE ACTIONS
+                 ============================================= -->
+
+            <div class="job-demo-actions">
+
+              <!-- Thumbs Down — LEFT -->
+
+              <button
+                id="demo-dislike"
+                class="job-demo-action job-demo-dislike"
+                type="button"
+                aria-label="Skip this job"
+              >
+
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+
+                  <path
+                    d="M15 3H6a2 2 0 0 0-2 1.7l-1.4 8A2 2 0 0 0 4.6 15H9l-.7 4.2A2.4 2.4 0 0 0 10.7 22L16 13V4a1 1 0 0 0-1-1z"
+                  />
+
+                  <rect
+                    x="18"
+                    y="3"
+                    width="4"
+                    height="11"
+                    rx="1"
+                  />
+
+                </svg>
+
+              </button>
+
+
+              <!-- Thumbs Up — RIGHT -->
+
+              <button
+                id="demo-like"
+                class="job-demo-action job-demo-like"
+                type="button"
+                aria-label="Apply for this job"
+              >
+
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+
+                  <path
+                    d="M9 21h9a2 2 0 0 0 2-1.7l1.4-8A2 2 0 0 0 19.4 9H15l.7-4.2A2.4 2.4 0 0 0 13.3 2L8 11v9a1 1 0 0 0 1 1z"
+                  />
+
+                  <rect
+                    x="2"
+                    y="10"
+                    width="4"
+                    height="11"
+                    rx="1"
+                  />
+
+                </svg>
+
+              </button>
+
+            </div>
+
+          </div>
+
+
+          <!-- ===============================================
+               JOB INFORMATION
+               =============================================== -->
+
+          <div class="job-demo-information">
+
+            <div class="job-demo-details">
+
+              <!-- Company -->
+
+              <div class="job-demo-detail">
+
+                <span class="job-demo-label">Company</span>
+
+                <span
+                  id="demo-company"
+                  class="job-demo-value"
+                ></span>
+
+              </div>
+
+
+              <!-- State -->
+
+              <div class="job-demo-detail">
+
+                <span class="job-demo-label">State</span>
+
+                <span
+                  id="demo-state"
+                  class="job-demo-value"
+                ></span>
+
+              </div>
+
+
+              <!-- Level -->
+
+              <div class="job-demo-detail">
+
+                <span class="job-demo-label">Level</span>
+
+                <span
+                  id="demo-level"
+                  class="job-demo-value"
+                ></span>
+
+              </div>
+
+            </div>
+
+
+            <!-- Job Position -->
+
+            <h2
+              id="demo-title"
+              class="job-demo-title"
+            ></h2>
+
+          </div>
+
+        </article>
+
+      </div>
+
+
+      <!-- ==================================================
+           JOB PROGRESS INDICATORS
+           ================================================== -->
+
+      <div
+        id="jobProgress"
+        class="job-demo-progress"
+        aria-hidden="true"
+        hidden
+      >
+
+        <span class="job-demo-dot active"></span>
+
+        <span class="job-demo-dot"></span>
+
+        <span class="job-demo-dot"></span>
+
+        <span class="job-demo-dot"></span>
+
+        <span class="job-demo-dot"></span>
+
+      </div>
+
+
+      <!-- Accessible Swipe Status -->
+
+      <p
+        id="demo-hint"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+      ></p>
+
+    </section>
+
+  </main>
+
+
+  <!-- ======================================================
+       SWIPE NOTIFICATION
+       ====================================================== -->
+
+  <div
+    id="swipeToast"
+    class="swipe-toast"
+    role="status"
+    aria-live="polite"
+    hidden
+  ></div>
+
+
+  <!-- ======================================================
+       BOTTOM NAVIGATION
+       ====================================================== -->
+
+  <nav class="bottom-nav" aria-label="Dashboard navigation">
+
+    <div class="nav-inner">
+
+      <!-- Apply -->
+
+      <a
+        href="apply.html"
+        class="active"
+        aria-current="page"
+      >
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <path d="m3 10 9-7 9 7v10H3z" />
+
+          <path d="M9 20v-6h6v6" />
+
+        </svg>
+
+        Apply
+
+      </a>
+
+
+      <!-- Emails -->
+
+      <a href="emails.html">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <rect
+            x="2"
+            y="4"
+            width="20"
+            height="16"
+            rx="2"
+          />
+
+          <path d="m3 6 9 7 9-7" />
+
+        </svg>
+
+        Emails
+
+      </a>
+
+
+      <!-- Applications -->
+
+      <a href="applications.html">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <path
+            d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"
+          />
+
+        </svg>
+
+        Applications
+
+      </a>
+
+
+      <!-- Settings -->
+
+      <a href="settings.html">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+
+          <path
+            d="m10 2 4 0 1 3 3 1 3-1 2 4-2 3 0 2 2 2-2 4-3-1-3 1-1 2h-4l-1-2-3-1-3 1-2-4 2-2v-2L1 9l2-4 3 1 3-1z"
+          />
+
+          <circle cx="12" cy="12" r="3" />
+
+        </svg>
+
+        Settings
+
+      </a>
+
+    </div>
+
+  </nav>
+
+</body>
+
+</html>
