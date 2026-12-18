@@ -444,7 +444,7 @@
     );
 
 
-    /* Clicking outside the filter section discards changes. */
+    /* Clicking outside closes the panels but preserves draft filters. */
 
     document.addEventListener("click", event => {
 
@@ -452,10 +452,10 @@
 
         if (
             !get("jobFilters").contains(event.target) &&
-            (activeFilter || filtersChanged())
+            activeFilter
         ) {
 
-            cancelFilters();
+            closeFilterPanels();
         }
     });
 
@@ -464,10 +464,10 @@
 
         if (
             event.key === "Escape" &&
-            (activeFilter || filtersChanged())
+            activeFilter
         ) {
 
-            cancelFilters();
+            closeFilterPanels();
         }
     });
 
@@ -1647,9 +1647,9 @@
             return;
         }
 
-        if (activeFilter || filtersChanged()) {
+        if (activeFilter) {
 
-            cancelFilters();
+            closeFilterPanels();
         }
 
         busy = true;
