@@ -114,6 +114,67 @@ INDUSTRY_NICHES_PATH = (
     Path(__file__).resolve().parent / "industries_niches.json"
 )
 
+APPLY_LEVELS = [
+    "internship",
+    "entry_level",
+    "mid_level",
+    "senior_level"
+]
+
+APPLY_STATES = [
+    "Alabama",
+    "Alaska",
+    "Arizona",
+    "Arkansas",
+    "California",
+    "Colorado",
+    "Connecticut",
+    "Delaware",
+    "District of Columbia",
+    "Florida",
+    "Georgia",
+    "Hawaii",
+    "Idaho",
+    "Illinois",
+    "Indiana",
+    "Iowa",
+    "Kansas",
+    "Kentucky",
+    "Louisiana",
+    "Maine",
+    "Maryland",
+    "Massachusetts",
+    "Michigan",
+    "Minnesota",
+    "Mississippi",
+    "Missouri",
+    "Montana",
+    "Nebraska",
+    "Nevada",
+    "New Hampshire",
+    "New Jersey",
+    "New Mexico",
+    "New York",
+    "North Carolina",
+    "North Dakota",
+    "Ohio",
+    "Oklahoma",
+    "Oregon",
+    "Pennsylvania",
+    "Rhode Island",
+    "South Carolina",
+    "South Dakota",
+    "Tennessee",
+    "Texas",
+    "Utah",
+    "Vermont",
+    "Virginia",
+    "Washington",
+    "West Virginia",
+    "Wisconsin",
+    "Wyoming"
+]
+
 with INDUSTRY_NICHES_PATH.open("r", encoding="utf-8") as file:
     INDUSTRY_NICHES = json.load(file)
 
@@ -1015,7 +1076,7 @@ def process_details(
                 )
             )
 
-        # ── Initialize Default Apply Page Filters ──────
+        # ── Initialize Default Apply Filters ─────────────
 
         if user.apply_state is None:
             user.apply_state = [user.user_state]
@@ -1027,6 +1088,9 @@ def process_details(
             user.apply_niche = list(
                 INDUSTRY_NICHES[user.apply_industry]
             )
+
+        if user.apply_level is None:
+            user.apply_level = list(APPLY_LEVELS)
 
         # ── Complete Registration ───────────────────
 
@@ -3752,105 +3816,181 @@ def process_application_result(
 @app.get("/apply/jobs")
 def get_apply_jobs(
     response: Response,
-    states: List[str] = Query(...),
+    states: list[str] = Query(...),
     industry: str = Query(...),
-    niches: List[str] = Query(...),
-    cursor_created_at: Optional[datetime] = None,
-    cursor_job_id: Optional[UUID] = None,
+    niches: list[str] = Query(...),
+    levels: list[str] = Query(...),
+    cursor_created_at: datetime | None = Query(None),
+    cursor_job_id: UUID | None = Query(None),
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db)
 ):
     response.headers["Cache-Control"] = "private, no-store"
 
-    batch_size = 20
+    BATCH_SIZE = 20
 
-    # Validate filters
-    if not states or not industry.strip() or not niches:
+    # ── Normalize Filters ──────────────────────────
+
+    states = list(dict.fromkeys(
+        state.strip()
+        for state in states
+        if state.strip()
+    ))
+
+    industry = industry.strip()
+
+    niches = list(dict.fromkeys(
+        niche.strip()
+        for niche in niches
+        if niche.strip()
+    ))
+
+    levels = list(dict.fromkeys(
+        level.strip()
+        for level in levels
+        if level.strip()
+    ))
+
+    # ── Validate Filters ───────────────────────────
+
+    if not states or any(
+        state not in APPLY_STATES
+        for state in states
+    ):
         raise HTTPException(
             status_code=400,
-            detail="States, industry, and niches are required."
+            detail="Invalid state selection."
         )
 
-    # Both cursor values must be provided together
-    if (cursor_created_at is None) != (cursor_job_id is None):
+    if industry not in INDUSTRY_NICHES:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid industry selection."
+        )
+
+    if not niches or any(
+        niche not in INDUSTRY_NICHES[industry]
+        for niche in niches
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid niche selection."
+        )
+
+    if not levels or any(
+        level not in APPLY_LEVELS
+        for level in levels
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid level selection."
+        )
+
+    # ── Validate Pagination Cursor ─────────────────
+
+    if (
+        (cursor_created_at is None)
+        != (cursor_job_id is None)
+    ):
         raise HTTPException(
             status_code=400,
             detail="Invalid pagination cursor."
         )
 
-    params = {
-        "user_id": user_id,
-        "states": states,
-        "industry": industry,
-        "niches": niches,
-        "limit": batch_size + 1
-    }
+    if (
+        cursor_created_at is not None
+        and cursor_created_at.utcoffset() is None
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Cursor timestamp must include a timezone."
+        )
 
-    query = """
-        SELECT
-            j.job_id,
-            j.company_name,
-            j.state,
-            j.company_position,
-            j.level,
-            j.industry,
-            j.niches,
-            j.created_at
-        FROM public.jobs AS j
-        WHERE j.is_active = TRUE
-            AND j.state = ANY(:states)
-            AND j.industry = :industry
-            AND j.niches && :niches
-            AND NOT EXISTS (
-                SELECT 1
-                FROM public.user_jobs AS uj
-                WHERE uj.user_id = :user_id
-                    AND uj.job_id = j.job_id
-            )
-    """
+    # ── Exclude Previously Swiped Jobs ──────────────
 
-    # Retrieve jobs older than the previous batch
-    if cursor_created_at is not None:
-        query += """
-            AND (j.created_at, j.job_id) <
-                (:cursor_created_at, :cursor_job_id)
-        """
-
-        params["cursor_created_at"] = cursor_created_at
-        params["cursor_job_id"] = cursor_job_id
-
-    query += """
-        ORDER BY j.created_at DESC, j.job_id DESC
-        LIMIT :limit
-    """
-
-    statement = text(query).bindparams(
-        bindparam("states", type_=ARRAY(Text)),
-        bindparam("niches", type_=ARRAY(Text))
+    already_swiped = (
+        db.query(UserJobs.job_id)
+        .filter(
+            UserJobs.user_id == user_id,
+            UserJobs.job_id == Jobs.job_id
+        )
+        .exists()
     )
 
-    results = db.execute(
-        statement,
-        params
-    ).mappings().all()
+    # ── Retrieve Matching Jobs ─────────────────────
 
-    # Determine whether additional jobs exist
-    has_more = len(results) > batch_size
+    query = (
+        db.query(
+            Jobs.job_id,
+            Jobs.company_name,
+            Jobs.state,
+            Jobs.company_position,
+            Jobs.level,
+            Jobs.industry,
+            Jobs.niches,
+            Jobs.created_at
+        )
+        .filter(
+            Jobs.is_active.is_(True),
+            Jobs.state.in_(states),
+            Jobs.industry == industry,
+            Jobs.niches.overlap(niches),
+            Jobs.level.in_(levels),
+            ~already_swiped
+        )
+    )
+
+    # ── Apply Cursor Pagination ────────────────────
+
+    if cursor_created_at is not None:
+
+        query = query.filter(
+            tuple_(
+                Jobs.created_at,
+                Jobs.job_id
+            ) < tuple_(
+                cursor_created_at,
+                cursor_job_id
+            )
+        )
+
+    # ── Retrieve Batch ─────────────────────────────
+
+    results = (
+        query
+        .order_by(
+            Jobs.created_at.desc(),
+            Jobs.job_id.desc()
+        )
+        .limit(BATCH_SIZE + 1)
+        .all()
+    )
+
+    has_more = len(results) > BATCH_SIZE
 
     jobs = [
-        dict(row)
-        for row in results[:batch_size]
+        {
+            "job_id": str(job.job_id),
+            "company_name": job.company_name,
+            "state": job.state,
+            "company_position": job.company_position,
+            "level": job.level,
+            "industry": job.industry,
+            "niches": job.niches,
+            "created_at": job.created_at.isoformat()
+        }
+        for job in results[:BATCH_SIZE]
     ]
 
-    # Create the cursor for the next batch
+    # ── Generate Next Cursor ───────────────────────
+
     next_cursor = None
 
     if has_more and jobs:
-        last_job = jobs[-1]
 
         next_cursor = {
-            "created_at": last_job["created_at"],
-            "job_id": str(last_job["job_id"])
+            "created_at": jobs[-1]["created_at"],
+            "job_id": jobs[-1]["job_id"]
         }
 
     return {
@@ -3859,3 +3999,476 @@ def get_apply_jobs(
         "has_more": has_more,
         "next_cursor": next_cursor
     }
+
+class ValidateApplyJobsRequest(BaseModel):
+    job_ids: list[UUID] = Field(max_length=25)
+
+@app.post("/apply/jobs/validate")
+def validate_apply_jobs(
+    payload: ValidateApplyJobsRequest,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
+
+    job_ids = list(dict.fromkeys(payload.job_ids))
+
+    if not job_ids:
+        return {
+            "valid_job_ids": [],
+            "invalid_job_ids": []
+        }
+
+    already_swiped = db.query(UserJobs.job_id).filter(
+        UserJobs.user_id == user_id,
+        UserJobs.job_id == Jobs.job_id
+    ).exists()
+
+    results = db.query(Jobs.job_id).filter(
+        Jobs.job_id.in_(job_ids),
+        Jobs.is_active.is_(True),
+        ~already_swiped
+    ).all()
+
+    valid_ids = {str(row.job_id) for row in results}
+
+    return {
+        "valid_job_ids": [
+            str(job_id)
+            for job_id in job_ids
+            if str(job_id) in valid_ids
+        ],
+        "invalid_job_ids": [
+            str(job_id)
+            for job_id in job_ids
+            if str(job_id) not in valid_ids
+        ]
+    }
+
+@app.get("/apply/stats")
+def get_apply_stats(
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
+
+    results = (
+        db.query(
+            UserJobs.status,
+            func.count(UserJobs.job_id).label("count")
+        )
+        .filter(
+            UserJobs.user_id == user_id,
+            UserJobs.status.in_([
+                "submitted",
+                "queued",
+                "rejected"
+            ])
+        )
+        .group_by(UserJobs.status)
+        .all()
+    )
+
+    stats = {
+        "submitted": 0,
+        "queued": 0,
+        "rejected": 0
+    }
+
+    for row in results:
+        status = (
+            row.status.value
+            if hasattr(row.status, "value")
+            else row.status
+        )
+
+        if status in stats:
+            stats[status] = row.count
+
+    return {
+        "total": sum(stats.values()),
+        **stats
+    }
+
+class ApplySwipeRequest(BaseModel):
+    job_id: UUID
+    direction: Literal["left", "right"]
+
+@app.post("/apply/swipe")
+def process_apply_swipe(
+    payload: ApplySwipeRequest,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
+
+    try:
+        # ── Lock and Validate Job ──────────────────────
+
+        job = (
+            db.query(Jobs)
+            .filter(Jobs.job_id == payload.job_id)
+            .with_for_update()
+            .first()
+        )
+
+        if job is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Job not found."
+            )
+
+        # ── Prevent Duplicate Swipes ───────────────────
+
+        existing = (
+            db.query(UserJobs)
+            .filter(
+                UserJobs.user_id == user_id,
+                UserJobs.job_id == payload.job_id
+            )
+            .first()
+        )
+
+        if existing is not None:
+            db.rollback()
+
+            return {
+                "success": True,
+                "already_swiped": True,
+                "job_id": str(payload.job_id)
+            }
+
+        # ── Validate Active Job ────────────────────────
+
+        if payload.direction == "right" and not job.is_active:
+            raise HTTPException(
+                status_code=409,
+                detail="This job is no longer available."
+            )
+
+        current_time = datetime.now(timezone.utc)
+
+        # ── Left Swipe ─────────────────────────────────
+
+        if payload.direction == "left":
+
+            user_job = UserJobs(
+                user_id=user_id,
+                job_id=payload.job_id,
+                status="swipe_rejected",
+                swiped_at=current_time,
+                next_attempt_at=None
+            )
+
+            db.add(user_job)
+
+        # ── Right Swipe ────────────────────────────────
+
+        else:
+
+            user_job = UserJobs(
+                user_id=user_id,
+                job_id=payload.job_id,
+                status="queued",
+                swiped_at=current_time,
+                attempt_count=0,
+                next_attempt_at=current_time
+            )
+
+            db.add(user_job)
+
+            # Insert parent record before queue record.
+            db.flush()
+
+            queue_entry = ApplicationQueue(
+                user_id=user_id,
+                job_id=payload.job_id,
+                queued_at=current_time,
+                attempt_count=0,
+                next_attempt_at=current_time
+            )
+
+            db.add(queue_entry)
+
+        # ── Commit Transaction ─────────────────────────
+
+        db.commit()
+
+        return {
+            "success": True,
+            "already_swiped": False,
+            "job_id": str(payload.job_id),
+            "direction": payload.direction
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process swipe."
+        )
+
+class ApplyFiltersRequest(BaseModel):
+    apply_state: list[str] = Field(
+        min_length=1,
+        max_length=len(APPLY_STATES)
+    )
+
+    apply_industry: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+    apply_niche: list[str] = Field(
+        min_length=1,
+        max_length=max(
+            len(niches)
+            for niches in INDUSTRY_NICHES.values()
+        )
+    )
+
+    apply_level: list[str] = Field(
+        min_length=1,
+        max_length=len(APPLY_LEVELS)
+    )
+
+# ============================================================
+# GET APPLY FILTERS
+# ============================================================
+
+@app.get("/apply/filters")
+def get_apply_filters(
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
+
+    user = (
+        db.query(
+            Users.user_state,
+            Users.apply_state,
+            Users.apply_industry,
+            Users.apply_niche,
+            Users.apply_level
+        )
+        .filter(Users.user_id == user_id)
+        .first()
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found."
+        )
+
+    # ── State ──────────────────────────────────────
+
+    states = [
+        state for state in APPLY_STATES
+        if state in (user.apply_state or [])
+    ]
+
+    if not states and user.user_state in APPLY_STATES:
+        states = [user.user_state]
+
+    # ── Industry ───────────────────────────────────
+
+    industry = user.apply_industry
+
+    if industry not in INDUSTRY_NICHES:
+        industry = DEFAULT_INDUSTRY
+
+    # ── Niches ─────────────────────────────────────
+
+    available_niches = INDUSTRY_NICHES[industry]
+
+    niches = [
+        niche for niche in available_niches
+        if niche in (user.apply_niche or [])
+    ]
+
+    if not niches:
+        niches = list(available_niches)
+
+    # ── Levels ─────────────────────────────────────
+
+    levels = [
+        level for level in APPLY_LEVELS
+        if level in (user.apply_level or [])
+    ]
+
+    if not levels:
+        levels = list(APPLY_LEVELS)
+
+    # ── Return Filters and Options ─────────────────
+
+    return {
+        "user_id": user_id,
+        "filters": {
+            "apply_state": states,
+            "apply_industry": industry,
+            "apply_niche": niches,
+            "apply_level": levels
+        },
+        "options": {
+            "states": APPLY_STATES,
+            "industries": list(INDUSTRY_NICHES.keys()),
+            "industry_niches": INDUSTRY_NICHES,
+            "levels": APPLY_LEVELS
+        }
+    }
+
+
+# ============================================================
+# UPDATE APPLY FILTERS
+# ============================================================
+
+@app.put("/apply/filters")
+def update_apply_filters(
+    payload: ApplyFiltersRequest,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+    response.headers["Cache-Control"] = "private, no-store"
+
+    try:
+
+        # ── Normalize Filters ──────────────────────
+
+        states = list(dict.fromkeys(
+            state.strip()
+            for state in payload.apply_state
+            if state.strip()
+        ))
+
+        industry = payload.apply_industry.strip()
+
+        niches = list(dict.fromkeys(
+            niche.strip()
+            for niche in payload.apply_niche
+            if niche.strip()
+        ))
+
+        levels = list(dict.fromkeys(
+            level.strip()
+            for level in payload.apply_level
+            if level.strip()
+        ))
+
+        # ── Validate States ────────────────────────
+
+        if not states or any(
+            state not in APPLY_STATES
+            for state in states
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid state selection."
+            )
+
+        # ── Validate Industry ──────────────────────
+
+        if industry not in INDUSTRY_NICHES:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid industry selection."
+            )
+
+        # ── Validate Niches ─────────────────────────
+
+        available_niches = INDUSTRY_NICHES[industry]
+
+        if not niches or any(
+            niche not in available_niches
+            for niche in niches
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid niche selection."
+            )
+
+        # ── Validate Levels ─────────────────────────
+
+        if not levels or any(
+            level not in APPLY_LEVELS
+            for level in levels
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid level selection."
+            )
+
+        # ── Maintain Consistent Ordering ─────────────
+
+        states = [
+            state for state in APPLY_STATES
+            if state in states
+        ]
+
+        niches = [
+            niche for niche in available_niches
+            if niche in niches
+        ]
+
+        levels = [
+            level for level in APPLY_LEVELS
+            if level in levels
+        ]
+
+        # ── Update User Filters ─────────────────────
+
+        updated = (
+            db.query(Users)
+            .filter(Users.user_id == user_id)
+            .update(
+                {
+                    Users.apply_state: states,
+                    Users.apply_industry: industry,
+                    Users.apply_niche: niches,
+                    Users.apply_level: levels
+                },
+                synchronize_session=False
+            )
+        )
+
+        if updated == 0:
+            raise HTTPException(
+                status_code=404,
+                detail="User not found."
+            )
+
+        db.commit()
+
+        return {
+            "success": True,
+            "filters": {
+                "apply_state": states,
+                "apply_industry": industry,
+                "apply_niche": niches,
+                "apply_level": levels
+            }
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update filters."
+        )

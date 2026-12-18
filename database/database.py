@@ -161,6 +161,7 @@ class Users(Base):
     apply_state = Column(ARRAY(Text), nullable=True)
     apply_industry = Column(Text, nullable=True)
     apply_niche = Column(ARRAY(Text), nullable=True)
+    apply_level = Column(ARRAY(Text),nullable=True)
 
 class UserSessions(Base):
     __tablename__ = "user_sessions"
@@ -405,7 +406,7 @@ class UserJobs(Base):
     job_id = Column(UUID(as_uuid=True), ForeignKey("jobs.job_id"), primary_key=True, nullable=False)
 
     # ── Application Status ──────────────────────────
-    status = Column(ENUM("queued", "submitted", "rejected", name="application_status", create_type=True), nullable=False)
+    status = Column(ENUM("queued", "submitted", "rejected", "swipe_rejected", name="application_status", create_type=True), nullable=False)
     swiped_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     submitted_at = Column(DateTime(timezone=True), nullable=True)
     rejection_reason = Column(Text, nullable=True)
