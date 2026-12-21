@@ -202,9 +202,18 @@
         if (!savedFilters) return false;
 
         return (
-            savedFilters.apply_state.includes(job.state) &&
+            Array.isArray(job.state) &&
+            job.state.some(state =>
+                savedFilters.apply_state.includes(state)
+            ) &&
+
             savedFilters.apply_industry === job.industry &&
-            savedFilters.apply_level.includes(job.level) &&
+
+            Array.isArray(job.level) &&
+            job.level.some(level =>
+                savedFilters.apply_level.includes(level)
+            ) &&
+
             Array.isArray(job.niches) &&
             job.niches.some(niche =>
                 savedFilters.apply_niche.includes(niche)
@@ -1210,12 +1219,9 @@
             get("demo-company").textContent =
                 currentJob.company_name;
 
-            get("demo-state").textContent =
-                currentJob.state;
+            get("demo-state").textContent = currentJob.state.join(", ");
 
-            get("demo-level").textContent =
-                LEVEL_LABELS[currentJob.level] ||
-                currentJob.level;
+            get("demo-level").textContent = currentJob.level.map(level => LEVEL_LABELS[level] || level).join(", ");
 
             get("demo-title").textContent =
                 currentJob.company_position;

@@ -163,6 +163,7 @@ class Users(Base):
     apply_niche = Column(ARRAY(Text), nullable=True)
     apply_level = Column(ARRAY(Text),nullable=True)
 
+
 class UserSessions(Base):
     __tablename__ = "user_sessions"
 
@@ -369,33 +370,102 @@ class Jobs(Base):
     __tablename__ = "jobs"
 
     # ── Job Information ─────────────────────────────
-    job_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
+    job_id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        nullable=False,
+        server_default=func.gen_random_uuid()
+    )
+
     company_name = Column(Text, nullable=False)
-    state = Column(Text, nullable=False)
+    state = Column(ARRAY(Text), nullable=False)
     company_position = Column(Text, nullable=False)
-    level = Column(Text, nullable=False)
+    level = Column(ARRAY(Text), nullable=False)
     url = Column(Text, nullable=False, unique=True)
 
     # ── Job Classification ──────────────────────────
     industry = Column(Text, nullable=False)
-    niches = Column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
+
+    niches = Column(
+        ARRAY(Text),
+        nullable=False,
+        server_default=text("'{}'::text[]")
+    )
+
+    application_deadline = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
 
     # ── Application Performance ─────────────────────
-    consecutive_failed_attempts = Column(Integer, nullable=False, server_default="0")
-    total_failed_attempts = Column(Integer, nullable=False, server_default="0")
-    successful_applications = Column(Integer, nullable=False, server_default="0")
+    consecutive_failed_attempts = Column(
+        Integer, nullable=False, server_default="0"
+    )
+
+    total_failed_attempts = Column(
+        Integer, nullable=False, server_default="0"
+    )
+
+    successful_applications = Column(
+        Integer, nullable=False, server_default="0"
+    )
+
+    consecutive_failures = Column(
+        Integer, nullable=False, server_default="0"
+    )
 
     # ── Job Status ──────────────────────────────────
-    is_active = Column(Boolean, nullable=False, server_default="true")
-    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
-    deactivated_at = Column(DateTime(timezone=True), nullable=True)
+    is_active = Column(
+        Boolean, nullable=False, server_default="true"
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    deactivated_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
     deactivation_reason = Column(Text, nullable=True)
 
     # ── Database Constraints ────────────────────────
     __table_args__ = (
-        CheckConstraint("consecutive_failed_attempts >= 0"),
-        CheckConstraint("total_failed_attempts >= 0"),
-        CheckConstraint("successful_applications >= 0"),
+        CheckConstraint(
+            "consecutive_failed_attempts >= 0",
+            name="jobs_consecutive_failed_attempts_check"
+        ),
+
+        CheckConstraint(
+            "total_failed_attempts >= 0",
+            name="jobs_total_failed_attempts_check"
+        ),
+
+        CheckConstraint(
+            "successful_applications >= 0",
+            name="jobs_successful_applications_check"
+        ),
+
+        CheckConstraint(
+            "consecutive_failures >= 0",
+            name="jobs_consecutive_failures_check"
+        ),
+
+        CheckConstraint(
+            """
+            cardinality(level) > 0
+            AND level <@ ARRAY[
+                'internship',
+                'entry_level',
+                'mid_level',
+                'senior_level'
+            ]::text[]
+            """,
+            name="jobs_level_check"
+        ),
     )
 
 class UserJobs(Base):

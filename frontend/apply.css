@@ -840,10 +840,15 @@ svg {
 }
 
 .job-demo-value {
+    width: 100%;
+    min-width: 0;
+
     font-size: .95rem;
     font-weight: 600;
     line-height: 1.4;
 
+    text-align: center;
+    white-space: normal;
     overflow-wrap: anywhere;
 }
 

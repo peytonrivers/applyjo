@@ -122,6 +122,7 @@ APPLY_LEVELS = [
 ]
 
 APPLY_STATES = [
+    "Remote",
     "Alabama",
     "Alaska",
     "Arizona",
@@ -3932,10 +3933,10 @@ def get_apply_jobs(
         )
         .filter(
             Jobs.is_active.is_(True),
-            Jobs.state.in_(states),
+            Jobs.state.overlap(states),
             Jobs.industry == industry,
             Jobs.niches.overlap(niches),
-            Jobs.level.in_(levels),
+            Jobs.level.overlap(levels),
             ~already_swiped
         )
     )

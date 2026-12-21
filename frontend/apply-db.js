@@ -24,6 +24,24 @@ const APPLY_CACHE = Object.freeze({
     EXPIRATION_AGE: 24 * 60 * 60 * 1000
 });
 
+/* ============================================================
+   JOB ATTRIBUTE NORMALIZATION
+   ============================================================ */
+
+function normalizeJobArray(value) {
+
+    if (Array.isArray(value)) {
+
+        return value;
+    }
+
+    if (typeof value === "string" && value.trim()) {
+
+        return [value];
+    }
+
+    return [];
+}
 
 /* ============================================================
    JOB STORAGE
@@ -64,10 +82,10 @@ async function storeJobs(user_id, jobs) {
                 records.push({
                     job_id: job.job_id,
                     user_id,
-                    state: job.state,
+                    state: normalizeJobArray(job.state),
                     industry: job.industry,
-                    niches: job.niches,
-                    level: job.level,
+                    niches: normalizeJobArray(job.niches),
+                    level: normalizeJobArray(job.level),
                     company_name: job.company_name,
                     company_position: job.company_position,
                     created_at: job.created_at,
@@ -94,7 +112,15 @@ async function getCachedJobs(user_id) {
         .equals(user_id)
         .toArray();
 
-    return jobs.sort((a, b) => {
+    return jobs.map(job => ({
+
+        ...job,
+
+        state: normalizeJobArray(job.state),
+        niches: normalizeJobArray(job.niches),
+        level: normalizeJobArray(job.level)
+
+    })).sort((a, b) => {
 
         const dateComparison =
             b.created_at.localeCompare(a.created_at);
@@ -106,7 +132,6 @@ async function getCachedJobs(user_id) {
         return b.job_id.localeCompare(a.job_id);
     });
 }
-
 
 /* ============================================================
    COUNT CACHED JOBS
