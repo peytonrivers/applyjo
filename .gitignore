@@ -12,3 +12,6 @@ __pycache__/
 !frontend/package.json
 !frontend/package-lock.json
 node_modules/
+
+# Job retrieval and classification
+/jobs/

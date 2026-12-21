@@ -1,674 +1,394 @@
 {
-    "Consulting": [
-        "https://images.pexels.com/photos/36765714/pexels-photo-36765714.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4342128/pexels-photo-4342128.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7651836/pexels-photo-7651836.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/3184374/pexels-photo-3184374.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7144262/pexels-photo-7144262.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Marketing & Advertising": [
-        "https://images.pexels.com/photos/39205082/pexels-photo-39205082.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7710085/pexels-photo-7710085.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34520939/pexels-photo-34520939.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/39205127/pexels-photo-39205127.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5428674/pexels-photo-5428674.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Human Resources & Recruiting": [
-        "https://images.pexels.com/photos/5439143/pexels-photo-5439143.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36733328/pexels-photo-36733328.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5439376/pexels-photo-5439376.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5989931/pexels-photo-5989931.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5668858/pexels-photo-5668858.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Accounting & Bookkeeping": [
-        "https://images.pexels.com/photos/6694492/pexels-photo-6694492.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33175651/pexels-photo-33175651.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/17065743/pexels-photo-17065743.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8962448/pexels-photo-8962448.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7680736/pexels-photo-7680736.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Legal Services": [
-        "https://images.pexels.com/photos/4427545/pexels-photo-4427545.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5669619/pexels-photo-5669619.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8439700/pexels-photo-8439700.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7841499/pexels-photo-7841499.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34862508/pexels-photo-34862508.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Business Management": [
-        "https://images.pexels.com/photos/34221175/pexels-photo-34221175.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7433898/pexels-photo-7433898.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6803529/pexels-photo-6803529.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5257576/pexels-photo-5257576.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7693103/pexels-photo-7693103.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Staffing & Employment": [
-        "https://images.pexels.com/photos/18848927/pexels-photo-18848927.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5439157/pexels-photo-5439157.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5989925/pexels-photo-5989925.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5668863/pexels-photo-5668863.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/18848932/pexels-photo-18848932.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Customer Support": [
-        "https://images.pexels.com/photos/7709303/pexels-photo-7709303.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8691822/pexels-photo-8691822.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8867267/pexels-photo-8867267.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7709224/pexels-photo-7709224.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7709185/pexels-photo-7709185.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Business Process Outsourcing": [
-        "https://images.pexels.com/photos/5453847/pexels-photo-5453847.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/3184357/pexels-photo-3184357.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7793126/pexels-photo-7793126.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7709189/pexels-photo-7709189.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7792771/pexels-photo-7792771.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Office Administration": [
-        "https://images.pexels.com/photos/8152735/pexels-photo-8152735.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6694547/pexels-photo-6694547.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7222858/pexels-photo-7222858.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7654450/pexels-photo-7654450.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7688110/pexels-photo-7688110.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
     "Software Development": [
-        "https://images.pexels.com/photos/7988087/pexels-photo-7988087.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34803988/pexels-photo-34803988.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36706460/pexels-photo-36706460.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6424584/pexels-photo-6424584.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/1181263/pexels-photo-1181263.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/01-technology-communications/software-development/image-1.webp",
+        "applyjo-pexels-images/01-technology-communications/software-development/image-2.webp",
+        "applyjo-pexels-images/01-technology-communications/software-development/image-3.webp",
+        "applyjo-pexels-images/01-technology-communications/software-development/image-4.webp",
+        "applyjo-pexels-images/01-technology-communications/software-development/image-5.webp"
     ],
-    "Artificial Intelligence": [
-        "https://images.pexels.com/photos/9028874/pexels-photo-9028874.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/30530412/pexels-photo-30530412.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/16094043/pexels-photo-16094043.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5181148/pexels-photo-5181148.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8438977/pexels-photo-8438977.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Artificial Intelligence & Data": [
+        "applyjo-pexels-images/01-technology-communications/artificial-intelligence-data/image-1.webp",
+        "applyjo-pexels-images/01-technology-communications/artificial-intelligence-data/image-2.webp",
+        "applyjo-pexels-images/01-technology-communications/artificial-intelligence-data/image-3.webp",
+        "applyjo-pexels-images/01-technology-communications/artificial-intelligence-data/image-4.webp",
+        "applyjo-pexels-images/01-technology-communications/artificial-intelligence-data/image-5.webp"
+    ],
+    "IT & Cloud Computing": [
+        "applyjo-pexels-images/01-technology-communications/it-cloud-computing/image-1.webp",
+        "applyjo-pexels-images/01-technology-communications/it-cloud-computing/image-2.webp",
+        "applyjo-pexels-images/01-technology-communications/it-cloud-computing/image-3.webp",
+        "applyjo-pexels-images/01-technology-communications/it-cloud-computing/image-4.webp",
+        "applyjo-pexels-images/01-technology-communications/it-cloud-computing/image-5.webp"
     ],
     "Cybersecurity": [
-        "https://images.pexels.com/photos/5380659/pexels-photo-5380659.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5380668/pexels-photo-5380668.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5380649/pexels-photo-5380649.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5380647/pexels-photo-5380647.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5240544/pexels-photo-5240544.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/01-technology-communications/cybersecurity/image-1.webp",
+        "applyjo-pexels-images/01-technology-communications/cybersecurity/image-2.webp",
+        "applyjo-pexels-images/01-technology-communications/cybersecurity/image-3.webp",
+        "applyjo-pexels-images/01-technology-communications/cybersecurity/image-4.webp",
+        "applyjo-pexels-images/01-technology-communications/cybersecurity/image-5.webp"
     ],
-    "Telecommunications": [
-        "https://images.pexels.com/photos/9290873/pexels-photo-9290873.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/10259517/pexels-photo-10259517.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6364630/pexels-photo-6364630.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40517058/pexels-photo-40517058.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4556977/pexels-photo-4556977.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Networking & Telecommunications": [
+        "applyjo-pexels-images/01-technology-communications/networking-telecommunications/image-1.webp",
+        "applyjo-pexels-images/01-technology-communications/networking-telecommunications/image-2.webp",
+        "applyjo-pexels-images/01-technology-communications/networking-telecommunications/image-3.webp",
+        "applyjo-pexels-images/01-technology-communications/networking-telecommunications/image-4.webp",
+        "applyjo-pexels-images/01-technology-communications/networking-telecommunications/image-5.webp"
     ],
-    "Cloud Computing": [
-        "https://images.pexels.com/photos/4508751/pexels-photo-4508751.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5408005/pexels-photo-5408005.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5480781/pexels-photo-5480781.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37730211/pexels-photo-37730211.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20034963/pexels-photo-20034963.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Electrical & Electronics Engineering": [
+        "applyjo-pexels-images/02-engineering/electrical-electronics-engineering/image-1.webp",
+        "applyjo-pexels-images/02-engineering/electrical-electronics-engineering/image-2.webp",
+        "applyjo-pexels-images/02-engineering/electrical-electronics-engineering/image-3.webp",
+        "applyjo-pexels-images/02-engineering/electrical-electronics-engineering/image-4.webp",
+        "applyjo-pexels-images/02-engineering/electrical-electronics-engineering/image-5.webp"
     ],
-    "Data Analytics": [
-        "https://images.pexels.com/photos/6779570/pexels-photo-6779570.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4405367/pexels-photo-4405367.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7948008/pexels-photo-7948008.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/669613/pexels-photo-669613.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34804005/pexels-photo-34804005.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Mechanical & Aerospace Engineering": [
+        "applyjo-pexels-images/02-engineering/mechanical-aerospace-engineering/image-1.webp",
+        "applyjo-pexels-images/02-engineering/mechanical-aerospace-engineering/image-2.webp",
+        "applyjo-pexels-images/02-engineering/mechanical-aerospace-engineering/image-3.webp",
+        "applyjo-pexels-images/02-engineering/mechanical-aerospace-engineering/image-4.webp",
+        "applyjo-pexels-images/02-engineering/mechanical-aerospace-engineering/image-5.webp"
     ],
-    "IT Services": [
-        "https://images.pexels.com/photos/37605911/pexels-photo-37605911.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/442150/pexels-photo-442150.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19226353/pexels-photo-19226353.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19226354/pexels-photo-19226354.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6804586/pexels-photo-6804586.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Civil & Structural Engineering": [
+        "applyjo-pexels-images/02-engineering/civil-structural-engineering/image-1.webp",
+        "applyjo-pexels-images/02-engineering/civil-structural-engineering/image-2.webp",
+        "applyjo-pexels-images/02-engineering/civil-structural-engineering/image-3.webp",
+        "applyjo-pexels-images/02-engineering/civil-structural-engineering/image-4.webp",
+        "applyjo-pexels-images/02-engineering/civil-structural-engineering/image-5.webp"
     ],
-    "Robotics & Automation": [
-        "https://images.pexels.com/photos/34207359/pexels-photo-34207359.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34194567/pexels-photo-34194567.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36692505/pexels-photo-36692505.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/35280311/pexels-photo-35280311.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34207369/pexels-photo-34207369.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Chemical & Industrial Engineering": [
+        "applyjo-pexels-images/02-engineering/chemical-industrial-engineering/image-1.webp",
+        "applyjo-pexels-images/02-engineering/chemical-industrial-engineering/image-2.webp",
+        "applyjo-pexels-images/02-engineering/chemical-industrial-engineering/image-3.webp",
+        "applyjo-pexels-images/02-engineering/chemical-industrial-engineering/image-4.webp",
+        "applyjo-pexels-images/02-engineering/chemical-industrial-engineering/image-5.webp"
     ],
-    "Electronics": [
-        "https://images.pexels.com/photos/9242279/pexels-photo-9242279.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40068134/pexels-photo-40068134.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9241759/pexels-photo-9241759.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9241777/pexels-photo-9241777.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/3912983/pexels-photo-3912983.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Manufacturing & Production": [
+        "applyjo-pexels-images/03-manufacturing-industrial/manufacturing-production/image-1.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/manufacturing-production/image-2.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/manufacturing-production/image-3.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/manufacturing-production/image-4.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/manufacturing-production/image-5.webp"
     ],
-    "Digital Platforms": [
-        "https://images.pexels.com/photos/29502362/pexels-photo-29502362.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/15406294/pexels-photo-15406294.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/3623360/pexels-photo-3623360.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5053846/pexels-photo-5053846.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29502376/pexels-photo-29502376.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Quality Control & Assurance": [
+        "applyjo-pexels-images/03-manufacturing-industrial/quality-control-assurance/image-1.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/quality-control-assurance/image-2.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/quality-control-assurance/image-3.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/quality-control-assurance/image-4.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/quality-control-assurance/image-5.webp"
     ],
-    "Residential Construction": [
-        "https://images.pexels.com/photos/32881356/pexels-photo-32881356.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33404353/pexels-photo-33404353.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40496814/pexels-photo-40496814.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5511085/pexels-photo-5511085.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37627540/pexels-photo-37627540.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Industrial Maintenance & Operations": [
+        "applyjo-pexels-images/03-manufacturing-industrial/industrial-maintenance-operations/image-1.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/industrial-maintenance-operations/image-2.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/industrial-maintenance-operations/image-3.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/industrial-maintenance-operations/image-4.webp",
+        "applyjo-pexels-images/03-manufacturing-industrial/industrial-maintenance-operations/image-5.webp"
     ],
-    "Commercial Construction": [
-        "https://images.pexels.com/photos/41195812/pexels-photo-41195812.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/38930448/pexels-photo-38930448.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/10202865/pexels-photo-10202865.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5511065/pexels-photo-5511065.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5912035/pexels-photo-5912035.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Construction & Skilled Trades": [
+        "applyjo-pexels-images/04-real-estate-construction/construction-skilled-trades/image-1.webp",
+        "applyjo-pexels-images/04-real-estate-construction/construction-skilled-trades/image-2.webp",
+        "applyjo-pexels-images/04-real-estate-construction/construction-skilled-trades/image-3.webp",
+        "applyjo-pexels-images/04-real-estate-construction/construction-skilled-trades/image-4.webp",
+        "applyjo-pexels-images/04-real-estate-construction/construction-skilled-trades/image-5.webp"
     ],
-    "Real Estate Development": [
-        "https://images.pexels.com/photos/34365486/pexels-photo-34365486.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34365475/pexels-photo-34365475.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36237647/pexels-photo-36237647.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/27075286/pexels-photo-27075286.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19828893/pexels-photo-19828893.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Real Estate & Property Management": [
+        "applyjo-pexels-images/04-real-estate-construction/real-estate-property-management/image-1.webp",
+        "applyjo-pexels-images/04-real-estate-construction/real-estate-property-management/image-2.webp",
+        "applyjo-pexels-images/04-real-estate-construction/real-estate-property-management/image-3.webp",
+        "applyjo-pexels-images/04-real-estate-construction/real-estate-property-management/image-4.webp",
+        "applyjo-pexels-images/04-real-estate-construction/real-estate-property-management/image-5.webp"
     ],
-    "Property Management": [
-        "https://images.pexels.com/photos/7641895/pexels-photo-7641895.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/31015267/pexels-photo-31015267.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8293680/pexels-photo-8293680.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7642014/pexels-photo-7642014.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8293774/pexels-photo-8293774.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Home Improvement": [
-        "https://images.pexels.com/photos/6474471/pexels-photo-6474471.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29181494/pexels-photo-29181494.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4567378/pexels-photo-4567378.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5493656/pexels-photo-5493656.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29181495/pexels-photo-29181495.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Architecture & Engineering": [
-        "https://images.pexels.com/photos/3862377/pexels-photo-3862377.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7937752/pexels-photo-7937752.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29299826/pexels-photo-29299826.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5584052/pexels-photo-5584052.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11310491/pexels-photo-11310491.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Infrastructure Construction": [
-        "https://images.pexels.com/photos/4254898/pexels-photo-4254898.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33189476/pexels-photo-33189476.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34338597/pexels-photo-34338597.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11701517/pexels-photo-11701517.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33122153/pexels-photo-33122153.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Building Materials": [
-        "https://images.pexels.com/photos/10261153/pexels-photo-10261153.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/10284048/pexels-photo-10284048.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/13758314/pexels-photo-13758314.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/12278586/pexels-photo-12278586.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20204115/pexels-photo-20204115.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Real Estate Brokerage": [
-        "https://images.pexels.com/photos/8469942/pexels-photo-8469942.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8293745/pexels-photo-8293745.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8292816/pexels-photo-8292816.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7937708/pexels-photo-7937708.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8482517/pexels-photo-8482517.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Architecture & Design": [
+        "applyjo-pexels-images/04-real-estate-construction/architecture-design/image-1.webp",
+        "applyjo-pexels-images/04-real-estate-construction/architecture-design/image-2.webp",
+        "applyjo-pexels-images/04-real-estate-construction/architecture-design/image-3.webp",
+        "applyjo-pexels-images/04-real-estate-construction/architecture-design/image-4.webp",
+        "applyjo-pexels-images/04-real-estate-construction/architecture-design/image-5.webp"
     ],
     "Facility Maintenance": [
-        "https://images.pexels.com/photos/32497161/pexels-photo-32497161.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/17842832/pexels-photo-17842832.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/209271/pexels-photo-209271.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/35290675/pexels-photo-35290675.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7859953/pexels-photo-7859953.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/04-real-estate-construction/facility-maintenance/image-1.webp",
+        "applyjo-pexels-images/04-real-estate-construction/facility-maintenance/image-2.webp",
+        "applyjo-pexels-images/04-real-estate-construction/facility-maintenance/image-3.webp",
+        "applyjo-pexels-images/04-real-estate-construction/facility-maintenance/image-4.webp",
+        "applyjo-pexels-images/04-real-estate-construction/facility-maintenance/image-5.webp"
     ],
-    "Medical Services": [
-        "https://images.pexels.com/photos/6010873/pexels-photo-6010873.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7108157/pexels-photo-7108157.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4266936/pexels-photo-4266936.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8460083/pexels-photo-8460083.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6010792/pexels-photo-6010792.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Medical Services & Nursing": [
+        "applyjo-pexels-images/05-healthcare-wellness/medical-services-nursing/image-1.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/medical-services-nursing/image-2.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/medical-services-nursing/image-3.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/medical-services-nursing/image-4.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/medical-services-nursing/image-5.webp"
     ],
     "Dental Services": [
-        "https://images.pexels.com/photos/6812558/pexels-photo-6812558.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19879746/pexels-photo-19879746.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4971555/pexels-photo-4971555.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6812523/pexels-photo-6812523.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19976604/pexels-photo-19976604.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/05-healthcare-wellness/dental-services/image-1.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/dental-services/image-2.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/dental-services/image-3.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/dental-services/image-4.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/dental-services/image-5.webp"
     ],
     "Mental Health Services": [
-        "https://images.pexels.com/photos/7176033/pexels-photo-7176033.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7176297/pexels-photo-7176297.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/23496508/pexels-photo-23496508.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6255875/pexels-photo-6255875.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36729381/pexels-photo-36729381.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Pharmaceuticals": [
-        "https://images.pexels.com/photos/8940471/pexels-photo-8940471.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11589208/pexels-photo-11589208.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9574558/pexels-photo-9574558.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8657370/pexels-photo-8657370.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/13119976/pexels-photo-13119976.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Medical Equipment": [
-        "https://images.pexels.com/photos/11288390/pexels-photo-11288390.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7088481/pexels-photo-7088481.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11288665/pexels-photo-11288665.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/13697729/pexels-photo-13697729.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/13697732/pexels-photo-13697732.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Home Healthcare": [
-        "https://images.pexels.com/photos/6753271/pexels-photo-6753271.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29372724/pexels-photo-29372724.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7446763/pexels-photo-7446763.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29372727/pexels-photo-29372727.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7345467/pexels-photo-7345467.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Fitness & Wellness": [
-        "https://images.pexels.com/photos/39219660/pexels-photo-39219660.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/13621287/pexels-photo-13621287.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29703809/pexels-photo-29703809.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6922145/pexels-photo-6922145.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4854263/pexels-photo-4854263.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Senior Care": [
-        "https://images.pexels.com/photos/29372729/pexels-photo-29372729.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/18429373/pexels-photo-18429373.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/18429371/pexels-photo-18429371.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20850801/pexels-photo-20850801.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8791183/pexels-photo-8791183.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/05-healthcare-wellness/mental-health-services/image-1.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/mental-health-services/image-2.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/mental-health-services/image-3.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/mental-health-services/image-4.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/mental-health-services/image-5.webp"
     ],
     "Veterinary Services": [
-        "https://images.pexels.com/photos/7470754/pexels-photo-7470754.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6234618/pexels-photo-6234618.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6816859/pexels-photo-6816859.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6235231/pexels-photo-6235231.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6235230/pexels-photo-6235230.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/05-healthcare-wellness/veterinary-services/image-1.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/veterinary-services/image-2.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/veterinary-services/image-3.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/veterinary-services/image-4.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/veterinary-services/image-5.webp"
     ],
     "Healthcare Administration": [
-        "https://images.pexels.com/photos/4269274/pexels-photo-4269274.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6129159/pexels-photo-6129159.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6627896/pexels-photo-6627896.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6129205/pexels-photo-6129205.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33642014/pexels-photo-33642014.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/05-healthcare-wellness/healthcare-administration/image-1.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/healthcare-administration/image-2.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/healthcare-administration/image-3.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/healthcare-administration/image-4.webp",
+        "applyjo-pexels-images/05-healthcare-wellness/healthcare-administration/image-5.webp"
     ],
-    "Banking": [
-        "https://images.pexels.com/photos/6285167/pexels-photo-6285167.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7654190/pexels-photo-7654190.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5699385/pexels-photo-5699385.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11284045/pexels-photo-11284045.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/28374708/pexels-photo-28374708.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Pharmaceuticals & Biotechnology": [
+        "applyjo-pexels-images/06-science-biotechnology/pharmaceuticals-biotechnology/image-1.webp",
+        "applyjo-pexels-images/06-science-biotechnology/pharmaceuticals-biotechnology/image-2.webp",
+        "applyjo-pexels-images/06-science-biotechnology/pharmaceuticals-biotechnology/image-3.webp",
+        "applyjo-pexels-images/06-science-biotechnology/pharmaceuticals-biotechnology/image-4.webp",
+        "applyjo-pexels-images/06-science-biotechnology/pharmaceuticals-biotechnology/image-5.webp"
+    ],
+    "Laboratory Science & Research": [
+        "applyjo-pexels-images/06-science-biotechnology/laboratory-science-research/image-1.webp",
+        "applyjo-pexels-images/06-science-biotechnology/laboratory-science-research/image-2.webp",
+        "applyjo-pexels-images/06-science-biotechnology/laboratory-science-research/image-3.webp",
+        "applyjo-pexels-images/06-science-biotechnology/laboratory-science-research/image-4.webp",
+        "applyjo-pexels-images/06-science-biotechnology/laboratory-science-research/image-5.webp"
+    ],
+    "Environmental Science": [
+        "applyjo-pexels-images/06-science-biotechnology/environmental-science/image-1.webp",
+        "applyjo-pexels-images/06-science-biotechnology/environmental-science/image-2.webp",
+        "applyjo-pexels-images/06-science-biotechnology/environmental-science/image-3.webp",
+        "applyjo-pexels-images/06-science-biotechnology/environmental-science/image-4.webp",
+        "applyjo-pexels-images/06-science-biotechnology/environmental-science/image-5.webp"
+    ],
+    "Banking & Lending": [
+        "applyjo-pexels-images/07-finance-insurance/banking-lending/image-1.webp",
+        "applyjo-pexels-images/07-finance-insurance/banking-lending/image-2.webp",
+        "applyjo-pexels-images/07-finance-insurance/banking-lending/image-3.webp",
+        "applyjo-pexels-images/07-finance-insurance/banking-lending/image-4.webp",
+        "applyjo-pexels-images/07-finance-insurance/banking-lending/image-5.webp"
+    ],
+    "Investments & Financial Planning": [
+        "applyjo-pexels-images/07-finance-insurance/investments-financial-planning/image-1.webp",
+        "applyjo-pexels-images/07-finance-insurance/investments-financial-planning/image-2.webp",
+        "applyjo-pexels-images/07-finance-insurance/investments-financial-planning/image-3.webp",
+        "applyjo-pexels-images/07-finance-insurance/investments-financial-planning/image-4.webp",
+        "applyjo-pexels-images/07-finance-insurance/investments-financial-planning/image-5.webp"
     ],
     "Insurance": [
-        "https://images.pexels.com/photos/8441861/pexels-photo-8441861.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8441864/pexels-photo-8441864.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8441775/pexels-photo-8441775.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8441817/pexels-photo-8441817.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8815849/pexels-photo-8815849.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/07-finance-insurance/insurance/image-1.webp",
+        "applyjo-pexels-images/07-finance-insurance/insurance/image-2.webp",
+        "applyjo-pexels-images/07-finance-insurance/insurance/image-3.webp",
+        "applyjo-pexels-images/07-finance-insurance/insurance/image-4.webp",
+        "applyjo-pexels-images/07-finance-insurance/insurance/image-5.webp"
     ],
-    "Investment Management": [
-        "https://images.pexels.com/photos/36598869/pexels-photo-36598869.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/38782896/pexels-photo-38782896.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/38782894/pexels-photo-38782894.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/38358504/pexels-photo-38358504.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/27075258/pexels-photo-27075258.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Accounting & Tax Services": [
+        "applyjo-pexels-images/07-finance-insurance/accounting-tax-services/image-1.webp",
+        "applyjo-pexels-images/07-finance-insurance/accounting-tax-services/image-2.webp",
+        "applyjo-pexels-images/07-finance-insurance/accounting-tax-services/image-3.webp",
+        "applyjo-pexels-images/07-finance-insurance/accounting-tax-services/image-4.webp",
+        "applyjo-pexels-images/07-finance-insurance/accounting-tax-services/image-5.webp"
     ],
-    "Financial Planning": [
-        "https://images.pexels.com/photos/6963026/pexels-photo-6963026.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7979438/pexels-photo-7979438.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7821671/pexels-photo-7821671.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/12645002/pexels-photo-12645002.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8297220/pexels-photo-8297220.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Business Management & Consulting": [
+        "applyjo-pexels-images/08-business-professional-services/business-management-consulting/image-1.webp",
+        "applyjo-pexels-images/08-business-professional-services/business-management-consulting/image-2.webp",
+        "applyjo-pexels-images/08-business-professional-services/business-management-consulting/image-3.webp",
+        "applyjo-pexels-images/08-business-professional-services/business-management-consulting/image-4.webp",
+        "applyjo-pexels-images/08-business-professional-services/business-management-consulting/image-5.webp"
     ],
-    "Lending & Credit": [
-        "https://images.pexels.com/photos/8292879/pexels-photo-8292879.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5849563/pexels-photo-5849563.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8292895/pexels-photo-8292895.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8293744/pexels-photo-8293744.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8962686/pexels-photo-8962686.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Human Resources & Recruiting": [
+        "applyjo-pexels-images/08-business-professional-services/human-resources-recruiting/image-1.webp",
+        "applyjo-pexels-images/08-business-professional-services/human-resources-recruiting/image-2.webp",
+        "applyjo-pexels-images/08-business-professional-services/human-resources-recruiting/image-3.webp",
+        "applyjo-pexels-images/08-business-professional-services/human-resources-recruiting/image-4.webp",
+        "applyjo-pexels-images/08-business-professional-services/human-resources-recruiting/image-5.webp"
     ],
-    "Payment Processing": [
-        "https://images.pexels.com/photos/8834114/pexels-photo-8834114.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6612717/pexels-photo-6612717.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6407581/pexels-photo-6407581.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/12935076/pexels-photo-12935076.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/10330112/pexels-photo-10330112.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Customer Support": [
+        "applyjo-pexels-images/08-business-professional-services/customer-support/image-1.webp",
+        "applyjo-pexels-images/08-business-professional-services/customer-support/image-2.webp",
+        "applyjo-pexels-images/08-business-professional-services/customer-support/image-3.webp",
+        "applyjo-pexels-images/08-business-professional-services/customer-support/image-4.webp",
+        "applyjo-pexels-images/08-business-professional-services/customer-support/image-5.webp"
     ],
-    "Tax Services": [
-        "https://images.pexels.com/photos/8962449/pexels-photo-8962449.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6928994/pexels-photo-6928994.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6863184/pexels-photo-6863184.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6863281/pexels-photo-6863281.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6863333/pexels-photo-6863333.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Office Administration": [
+        "applyjo-pexels-images/08-business-professional-services/office-administration/image-1.webp",
+        "applyjo-pexels-images/08-business-professional-services/office-administration/image-2.webp",
+        "applyjo-pexels-images/08-business-professional-services/office-administration/image-3.webp",
+        "applyjo-pexels-images/08-business-professional-services/office-administration/image-4.webp",
+        "applyjo-pexels-images/08-business-professional-services/office-administration/image-5.webp"
     ],
-    "Wealth Management": [
-        "https://images.pexels.com/photos/8439655/pexels-photo-8439655.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8441811/pexels-photo-8441811.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8441820/pexels-photo-8441820.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8292894/pexels-photo-8292894.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7821518/pexels-photo-7821518.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Sales & Business Development": [
+        "applyjo-pexels-images/09-sales-marketing/sales-business-development/image-1.webp",
+        "applyjo-pexels-images/09-sales-marketing/sales-business-development/image-2.webp",
+        "applyjo-pexels-images/09-sales-marketing/sales-business-development/image-3.webp",
+        "applyjo-pexels-images/09-sales-marketing/sales-business-development/image-4.webp",
+        "applyjo-pexels-images/09-sales-marketing/sales-business-development/image-5.webp"
     ],
-    "Financial Technology": [
-        "https://images.pexels.com/photos/29502360/pexels-photo-29502360.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6771607/pexels-photo-6771607.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5980896/pexels-photo-5980896.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8358140/pexels-photo-8358140.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6771426/pexels-photo-6771426.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Marketing & Advertising": [
+        "applyjo-pexels-images/09-sales-marketing/marketing-advertising/image-1.webp",
+        "applyjo-pexels-images/09-sales-marketing/marketing-advertising/image-2.webp",
+        "applyjo-pexels-images/09-sales-marketing/marketing-advertising/image-3.webp",
+        "applyjo-pexels-images/09-sales-marketing/marketing-advertising/image-4.webp",
+        "applyjo-pexels-images/09-sales-marketing/marketing-advertising/image-5.webp"
     ],
-    "Mortgage Services": [
-        "https://images.pexels.com/photos/8292854/pexels-photo-8292854.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8292888/pexels-photo-8292888.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8292844/pexels-photo-8292844.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8292807/pexels-photo-8292807.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8292830/pexels-photo-8292830.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Account Management": [
+        "applyjo-pexels-images/09-sales-marketing/account-management/image-1.webp",
+        "applyjo-pexels-images/09-sales-marketing/account-management/image-2.webp",
+        "applyjo-pexels-images/09-sales-marketing/account-management/image-3.webp",
+        "applyjo-pexels-images/09-sales-marketing/account-management/image-4.webp",
+        "applyjo-pexels-images/09-sales-marketing/account-management/image-5.webp"
     ],
-    "Clothing & Apparel": [
-        "https://images.pexels.com/photos/12700580/pexels-photo-12700580.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29210804/pexels-photo-29210804.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7116593/pexels-photo-7116593.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20433641/pexels-photo-20433641.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/16470015/pexels-photo-16470015.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Legal Services": [
+        "applyjo-pexels-images/10-legal-public-services/legal-services/image-1.webp",
+        "applyjo-pexels-images/10-legal-public-services/legal-services/image-2.webp",
+        "applyjo-pexels-images/10-legal-public-services/legal-services/image-3.webp",
+        "applyjo-pexels-images/10-legal-public-services/legal-services/image-4.webp",
+        "applyjo-pexels-images/10-legal-public-services/legal-services/image-5.webp"
     ],
-    "Grocery & Supermarkets": [
-        "https://images.pexels.com/photos/3985056/pexels-photo-3985056.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/16211537/pexels-photo-16211537.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/12081286/pexels-photo-12081286.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/10907746/pexels-photo-10907746.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/2733918/pexels-photo-2733918.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Government & Public Administration": [
+        "applyjo-pexels-images/10-legal-public-services/government-public-administration/image-1.webp",
+        "applyjo-pexels-images/10-legal-public-services/government-public-administration/image-2.webp",
+        "applyjo-pexels-images/10-legal-public-services/government-public-administration/image-3.webp",
+        "applyjo-pexels-images/10-legal-public-services/government-public-administration/image-4.webp",
+        "applyjo-pexels-images/10-legal-public-services/government-public-administration/image-5.webp"
     ],
-    "Electronics Retail": [
-        "https://images.pexels.com/photos/25809226/pexels-photo-25809226.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/26150608/pexels-photo-26150608.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/25809259/pexels-photo-25809259.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5699216/pexels-photo-5699216.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20002390/pexels-photo-20002390.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Public Safety & Security": [
+        "applyjo-pexels-images/10-legal-public-services/public-safety-security/image-1.webp",
+        "applyjo-pexels-images/10-legal-public-services/public-safety-security/image-2.webp",
+        "applyjo-pexels-images/10-legal-public-services/public-safety-security/image-3.webp",
+        "applyjo-pexels-images/10-legal-public-services/public-safety-security/image-4.webp",
+        "applyjo-pexels-images/10-legal-public-services/public-safety-security/image-5.webp"
     ],
-    "Furniture & Home Goods": [
-        "https://images.pexels.com/photos/5486141/pexels-photo-5486141.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19757677/pexels-photo-19757677.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6827323/pexels-photo-6827323.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5486137/pexels-photo-5486137.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6827338/pexels-photo-6827338.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Beauty & Personal Care": [
-        "https://images.pexels.com/photos/3736398/pexels-photo-3736398.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20238659/pexels-photo-20238659.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/3736281/pexels-photo-3736281.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/3736399/pexels-photo-3736399.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5368627/pexels-photo-5368627.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Automotive Retail": [
-        "https://images.pexels.com/photos/36729869/pexels-photo-36729869.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4895421/pexels-photo-4895421.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40895140/pexels-photo-40895140.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40895138/pexels-photo-40895138.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40895114/pexels-photo-40895114.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Retail & Store Operations": [
+        "applyjo-pexels-images/11-retail-consumer-goods/retail-store-operations/image-1.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/retail-store-operations/image-2.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/retail-store-operations/image-3.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/retail-store-operations/image-4.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/retail-store-operations/image-5.webp"
     ],
     "E-commerce": [
-        "https://images.pexels.com/photos/29502371/pexels-photo-29502371.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7857553/pexels-photo-7857553.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7857532/pexels-photo-7857532.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5585793/pexels-photo-5585793.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6214474/pexels-photo-6214474.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/11-retail-consumer-goods/e-commerce/image-1.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/e-commerce/image-2.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/e-commerce/image-3.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/e-commerce/image-4.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/e-commerce/image-5.webp"
     ],
-    "General Merchandise": [
-        "https://images.pexels.com/photos/14520956/pexels-photo-14520956.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19748192/pexels-photo-19748192.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/15852127/pexels-photo-15852127.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/16694634/pexels-photo-16694634.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37080680/pexels-photo-37080680.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Wholesale & Consumer Goods": [
+        "applyjo-pexels-images/11-retail-consumer-goods/wholesale-consumer-goods/image-1.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/wholesale-consumer-goods/image-2.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/wholesale-consumer-goods/image-3.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/wholesale-consumer-goods/image-4.webp",
+        "applyjo-pexels-images/11-retail-consumer-goods/wholesale-consumer-goods/image-5.webp"
     ],
-    "Sporting Goods": [
-        "https://images.pexels.com/photos/2908975/pexels-photo-2908975.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40248241/pexels-photo-40248241.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34015713/pexels-photo-34015713.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6572975/pexels-photo-6572975.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7679445/pexels-photo-7679445.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Driving & Delivery Services": [
+        "applyjo-pexels-images/12-transportation-logistics/driving-delivery-services/image-1.webp",
+        "applyjo-pexels-images/12-transportation-logistics/driving-delivery-services/image-2.webp",
+        "applyjo-pexels-images/12-transportation-logistics/driving-delivery-services/image-3.webp",
+        "applyjo-pexels-images/12-transportation-logistics/driving-delivery-services/image-4.webp",
+        "applyjo-pexels-images/12-transportation-logistics/driving-delivery-services/image-5.webp"
     ],
-    "Wholesale Distribution": [
-        "https://images.pexels.com/photos/34585120/pexels-photo-34585120.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/27793715/pexels-photo-27793715.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4481326/pexels-photo-4481326.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37769434/pexels-photo-37769434.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/30824313/pexels-photo-30824313.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Warehousing & Supply Chain": [
+        "applyjo-pexels-images/12-transportation-logistics/warehousing-supply-chain/image-1.webp",
+        "applyjo-pexels-images/12-transportation-logistics/warehousing-supply-chain/image-2.webp",
+        "applyjo-pexels-images/12-transportation-logistics/warehousing-supply-chain/image-3.webp",
+        "applyjo-pexels-images/12-transportation-logistics/warehousing-supply-chain/image-4.webp",
+        "applyjo-pexels-images/12-transportation-logistics/warehousing-supply-chain/image-5.webp"
     ],
-    "Automotive Manufacturing": [
-        "https://images.pexels.com/photos/33559401/pexels-photo-33559401.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33559451/pexels-photo-33559451.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33559354/pexels-photo-33559354.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33559651/pexels-photo-33559651.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37177077/pexels-photo-37177077.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Aviation, Maritime & Rail": [
+        "applyjo-pexels-images/12-transportation-logistics/aviation-maritime-rail/image-1.webp",
+        "applyjo-pexels-images/12-transportation-logistics/aviation-maritime-rail/image-2.webp",
+        "applyjo-pexels-images/12-transportation-logistics/aviation-maritime-rail/image-3.webp",
+        "applyjo-pexels-images/12-transportation-logistics/aviation-maritime-rail/image-4.webp",
+        "applyjo-pexels-images/12-transportation-logistics/aviation-maritime-rail/image-5.webp"
     ],
-    "Electronics Manufacturing": [
-        "https://images.pexels.com/photos/2517330/pexels-photo-2517330.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/12741836/pexels-photo-12741836.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34007248/pexels-photo-34007248.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/2628105/pexels-photo-2628105.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7285970/pexels-photo-7285970.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Oil, Gas & Mining": [
+        "applyjo-pexels-images/13-energy-natural-resources/oil-gas-mining/image-1.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/oil-gas-mining/image-2.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/oil-gas-mining/image-3.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/oil-gas-mining/image-4.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/oil-gas-mining/image-5.webp"
     ],
-    "Machinery & Equipment": [
-        "https://images.pexels.com/photos/5953729/pexels-photo-5953729.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/39013526/pexels-photo-39013526.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9242913/pexels-photo-9242913.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37561815/pexels-photo-37561815.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/32845679/pexels-photo-32845679.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Electricity & Utilities": [
+        "applyjo-pexels-images/13-energy-natural-resources/electricity-utilities/image-1.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/electricity-utilities/image-2.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/electricity-utilities/image-3.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/electricity-utilities/image-4.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/electricity-utilities/image-5.webp"
     ],
-    "Chemical Manufacturing": [
-        "https://images.pexels.com/photos/6048394/pexels-photo-6048394.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/28492751/pexels-photo-28492751.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4883682/pexels-photo-4883682.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/27852910/pexels-photo-27852910.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5884386/pexels-photo-5884386.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Textile Manufacturing": [
-        "https://images.pexels.com/photos/31251586/pexels-photo-31251586.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/31030991/pexels-photo-31030991.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/31199574/pexels-photo-31199574.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/32048366/pexels-photo-32048366.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/16176408/pexels-photo-16176408.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Metal Fabrication": [
-        "https://images.pexels.com/photos/36522037/pexels-photo-36522037.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/2965260/pexels-photo-2965260.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40760514/pexels-photo-40760514.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5845980/pexels-photo-5845980.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/35635220/pexels-photo-35635220.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Plastics & Packaging": [
-        "https://images.pexels.com/photos/18631423/pexels-photo-18631423.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/18631424/pexels-photo-18631424.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7767794/pexels-photo-7767794.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9594430/pexels-photo-9594430.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34221998/pexels-photo-34221998.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Industrial Equipment": [
-        "https://images.pexels.com/photos/32407077/pexels-photo-32407077.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33514501/pexels-photo-33514501.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/31352672/pexels-photo-31352672.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5953723/pexels-photo-5953723.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29224555/pexels-photo-29224555.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Consumer Product Manufacturing": [
-        "https://images.pexels.com/photos/11765539/pexels-photo-11765539.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5953728/pexels-photo-5953728.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5953769/pexels-photo-5953769.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36423799/pexels-photo-36423799.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/10040005/pexels-photo-10040005.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Aerospace Manufacturing": [
-        "https://images.pexels.com/photos/37616785/pexels-photo-37616785.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37627541/pexels-photo-37627541.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37616798/pexels-photo-37616798.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37617383/pexels-photo-37617383.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5493554/pexels-photo-5493554.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Oil & Gas": [
-        "https://images.pexels.com/photos/16952913/pexels-photo-16952913.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/16852979/pexels-photo-16852979.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/10396415/pexels-photo-10396415.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/15970023/pexels-photo-15970023.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/23369348/pexels-photo-23369348.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Solar Energy": [
-        "https://images.pexels.com/photos/35105442/pexels-photo-35105442.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11075504/pexels-photo-11075504.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11645008/pexels-photo-11645008.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/1254997/pexels-photo-1254997.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9799767/pexels-photo-9799767.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Wind Energy": [
-        "https://images.pexels.com/photos/1635332/pexels-photo-1635332.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/15418504/pexels-photo-15418504.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/27936084/pexels-photo-27936084.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/35105888/pexels-photo-35105888.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/14036362/pexels-photo-14036362.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Nuclear Energy": [
-        "https://images.pexels.com/photos/10165700/pexels-photo-10165700.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40576920/pexels-photo-40576920.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/28447274/pexels-photo-28447274.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4460676/pexels-photo-4460676.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/12276056/pexels-photo-12276056.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Electricity Generation": [
-        "https://images.pexels.com/photos/31670401/pexels-photo-31670401.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5061368/pexels-photo-5061368.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6415974/pexels-photo-6415974.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9223158/pexels-photo-9223158.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36137497/pexels-photo-36137497.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Water Utilities": [
-        "https://images.pexels.com/photos/35425762/pexels-photo-35425762.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20309517/pexels-photo-20309517.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4741887/pexels-photo-4741887.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19517566/pexels-photo-19517566.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/12443940/pexels-photo-12443940.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Waste Management": [
-        "https://images.pexels.com/photos/39839876/pexels-photo-39839876.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6995365/pexels-photo-6995365.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33339846/pexels-photo-33339846.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/14430162/pexels-photo-14430162.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6995380/pexels-photo-6995380.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Mining & Minerals": [
-        "https://images.pexels.com/photos/41335348/pexels-photo-41335348.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/17146231/pexels-photo-17146231.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/31543919/pexels-photo-31543919.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6553283/pexels-photo-6553283.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/15138922/pexels-photo-15138922.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Energy Storage": [
-        "https://images.pexels.com/photos/37489595/pexels-photo-37489595.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/37489593/pexels-photo-37489593.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/698485/pexels-photo-698485.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36594160/pexels-photo-36594160.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/13958194/pexels-photo-13958194.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Environmental Services": [
-        "https://images.pexels.com/photos/8543586/pexels-photo-8543586.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/40589740/pexels-photo-40589740.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/41026454/pexels-photo-41026454.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36713499/pexels-photo-36713499.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9543414/pexels-photo-9543414.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Trucking & Freight": [
-        "https://images.pexels.com/photos/37538286/pexels-photo-37538286.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20234936/pexels-photo-20234936.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/14283065/pexels-photo-14283065.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/3245122/pexels-photo-3245122.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5876475/pexels-photo-5876475.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Warehousing & Storage": [
-        "https://images.pexels.com/photos/37912780/pexels-photo-37912780.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/27111449/pexels-photo-27111449.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11835350/pexels-photo-11835350.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36126305/pexels-photo-36126305.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5775099/pexels-photo-5775099.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Shipping & Maritime": [
-        "https://images.pexels.com/photos/12770578/pexels-photo-12770578.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/41151140/pexels-photo-41151140.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/21830601/pexels-photo-21830601.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9082423/pexels-photo-9082423.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34060583/pexels-photo-34060583.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Aviation": [
-        "https://images.pexels.com/photos/12366198/pexels-photo-12366198.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19952338/pexels-photo-19952338.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/38679281/pexels-photo-38679281.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36219158/pexels-photo-36219158.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19804140/pexels-photo-19804140.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Public Transportation": [
-        "https://images.pexels.com/photos/35828271/pexels-photo-35828271.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/17994718/pexels-photo-17994718.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/21578778/pexels-photo-21578778.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/20627329/pexels-photo-20627329.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/19969200/pexels-photo-19969200.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Delivery Services": [
-        "https://images.pexels.com/photos/6407523/pexels-photo-6407523.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6407438/pexels-photo-6407438.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6170464/pexels-photo-6170464.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7843961/pexels-photo-7843961.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6169128/pexels-photo-6169128.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Supply Chain Management": [
-        "https://images.pexels.com/photos/4481533/pexels-photo-4481533.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4481325/pexels-photo-4481325.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4484042/pexels-photo-4484042.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6169659/pexels-photo-6169659.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/6699416/pexels-photo-6699416.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Vehicle Rentals": [
-        "https://images.pexels.com/photos/36729874/pexels-photo-36729874.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/97079/pexels-photo-97079.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29566909/pexels-photo-29566909.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5962560/pexels-photo-5962560.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7453894/pexels-photo-7453894.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Rail Transportation": [
-        "https://images.pexels.com/photos/35344876/pexels-photo-35344876.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5742831/pexels-photo-5742831.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/11560608/pexels-photo-11560608.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/18512162/pexels-photo-18512162.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9101155/pexels-photo-9101155.jpeg?auto=compress&cs=tinysrgb&w=1200"
-    ],
-    "Logistics Technology": [
-        "https://images.pexels.com/photos/4484154/pexels-photo-4484154.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4484151/pexels-photo-4484151.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/4483942/pexels-photo-4483942.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7363196/pexels-photo-7363196.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/38136632/pexels-photo-38136632.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Renewable Energy": [
+        "applyjo-pexels-images/13-energy-natural-resources/renewable-energy/image-1.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/renewable-energy/image-2.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/renewable-energy/image-3.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/renewable-energy/image-4.webp",
+        "applyjo-pexels-images/13-energy-natural-resources/renewable-energy/image-5.webp"
     ],
     "Restaurants & Food Services": [
-        "https://images.pexels.com/photos/6937428/pexels-photo-6937428.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/34732196/pexels-photo-34732196.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/32754747/pexels-photo-32754747.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36430023/pexels-photo-36430023.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/13343442/pexels-photo-13343442.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/14-hospitality-food-services/restaurants-food-services/image-1.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/restaurants-food-services/image-2.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/restaurants-food-services/image-3.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/restaurants-food-services/image-4.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/restaurants-food-services/image-5.webp"
     ],
-    "Hotels & Lodging": [
-        "https://images.pexels.com/photos/40624362/pexels-photo-40624362.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/17001826/pexels-photo-17001826.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/36684286/pexels-photo-36684286.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/14025913/pexels-photo-14025913.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7821345/pexels-photo-7821345.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Hotels & Tourism": [
+        "applyjo-pexels-images/14-hospitality-food-services/hotels-tourism/image-1.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/hotels-tourism/image-2.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/hotels-tourism/image-3.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/hotels-tourism/image-4.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/hotels-tourism/image-5.webp"
     ],
-    "Travel & Tourism": [
-        "https://images.pexels.com/photos/37573881/pexels-photo-37573881.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29267534/pexels-photo-29267534.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9963352/pexels-photo-9963352.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/31840756/pexels-photo-31840756.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/17087507/pexels-photo-17087507.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Events & Hospitality": [
+        "applyjo-pexels-images/14-hospitality-food-services/events-hospitality/image-1.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/events-hospitality/image-2.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/events-hospitality/image-3.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/events-hospitality/image-4.webp",
+        "applyjo-pexels-images/14-hospitality-food-services/events-hospitality/image-5.webp"
     ],
-    "Sports & Recreation": [
-        "https://images.pexels.com/photos/20594357/pexels-photo-20594357.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5634214/pexels-photo-5634214.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8028325/pexels-photo-8028325.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/5350037/pexels-photo-5350037.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7294538/pexels-photo-7294538.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Teaching & Instruction": [
+        "applyjo-pexels-images/15-education-training/teaching-instruction/image-1.webp",
+        "applyjo-pexels-images/15-education-training/teaching-instruction/image-2.webp",
+        "applyjo-pexels-images/15-education-training/teaching-instruction/image-3.webp",
+        "applyjo-pexels-images/15-education-training/teaching-instruction/image-4.webp",
+        "applyjo-pexels-images/15-education-training/teaching-instruction/image-5.webp"
+    ],
+    "Higher Education": [
+        "applyjo-pexels-images/15-education-training/higher-education/image-1.webp",
+        "applyjo-pexels-images/15-education-training/higher-education/image-2.webp",
+        "applyjo-pexels-images/15-education-training/higher-education/image-3.webp",
+        "applyjo-pexels-images/15-education-training/higher-education/image-4.webp",
+        "applyjo-pexels-images/15-education-training/higher-education/image-5.webp"
+    ],
+    "Educational Administration": [
+        "applyjo-pexels-images/15-education-training/educational-administration/image-1.webp",
+        "applyjo-pexels-images/15-education-training/educational-administration/image-2.webp",
+        "applyjo-pexels-images/15-education-training/educational-administration/image-3.webp",
+        "applyjo-pexels-images/15-education-training/educational-administration/image-4.webp",
+        "applyjo-pexels-images/15-education-training/educational-administration/image-5.webp"
     ],
     "Media & Entertainment": [
-        "https://images.pexels.com/photos/38058993/pexels-photo-38058993.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8132964/pexels-photo-8132964.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/9811317/pexels-photo-9811317.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/7709686/pexels-photo-7709686.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8132977/pexels-photo-8132977.jpeg?auto=compress&cs=tinysrgb&w=1200"
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/media-entertainment/image-1.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/media-entertainment/image-2.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/media-entertainment/image-3.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/media-entertainment/image-4.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/media-entertainment/image-5.webp"
     ],
-    "Events & Conferences": [
-        "https://images.pexels.com/photos/35335992/pexels-photo-35335992.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/8761554/pexels-photo-8761554.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/33411205/pexels-photo-33411205.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/38786013/pexels-photo-38786013.jpeg?auto=compress&cs=tinysrgb&w=1200",
-        "https://images.pexels.com/photos/29708259/pexels-photo-29708259.jpeg?auto=compress&cs=tinysrgb&w=1200"
+    "Creative Arts & Design": [
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/creative-arts-design/image-1.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/creative-arts-design/image-2.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/creative-arts-design/image-3.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/creative-arts-design/image-4.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/creative-arts-design/image-5.webp"
+    ],
+    "Sports, Fitness & Recreation": [
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/sports-fitness-recreation/image-1.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/sports-fitness-recreation/image-2.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/sports-fitness-recreation/image-3.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/sports-fitness-recreation/image-4.webp",
+        "applyjo-pexels-images/16-media-lifestyle-entertainment/sports-fitness-recreation/image-5.webp"
     ]
 }

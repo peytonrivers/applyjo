@@ -1,122 +1,90 @@
 {
-    "Business & Professional Services": [
-        "Consulting",
-        "Marketing & Advertising",
-        "Human Resources & Recruiting",
-        "Accounting & Bookkeeping",
-        "Legal Services",
-        "Business Management",
-        "Staffing & Employment",
-        "Customer Support",
-        "Business Process Outsourcing",
-        "Office Administration"
-    ],
     "Technology & Communications": [
         "Software Development",
-        "Artificial Intelligence",
+        "Artificial Intelligence & Data",
+        "IT & Cloud Computing",
         "Cybersecurity",
-        "Telecommunications",
-        "Cloud Computing",
-        "Data Analytics",
-        "IT Services",
-        "Robotics & Automation",
-        "Electronics",
-        "Digital Platforms"
+        "Networking & Telecommunications"
+    ],
+    "Engineering": [
+        "Electrical & Electronics Engineering",
+        "Mechanical & Aerospace Engineering",
+        "Civil & Structural Engineering",
+        "Chemical & Industrial Engineering"
+    ],
+    "Manufacturing & Industrial": [
+        "Manufacturing & Production",
+        "Quality Control & Assurance",
+        "Industrial Maintenance & Operations"
     ],
     "Real Estate & Construction": [
-        "Residential Construction",
-        "Commercial Construction",
-        "Real Estate Development",
-        "Property Management",
-        "Home Improvement",
-        "Architecture & Engineering",
-        "Infrastructure Construction",
-        "Building Materials",
-        "Real Estate Brokerage",
+        "Construction & Skilled Trades",
+        "Real Estate & Property Management",
+        "Architecture & Design",
         "Facility Maintenance"
     ],
     "Healthcare & Wellness": [
-        "Medical Services",
+        "Medical Services & Nursing",
         "Dental Services",
         "Mental Health Services",
-        "Pharmaceuticals",
-        "Medical Equipment",
-        "Home Healthcare",
-        "Fitness & Wellness",
-        "Senior Care",
         "Veterinary Services",
         "Healthcare Administration"
     ],
+    "Science & Biotechnology": [
+        "Pharmaceuticals & Biotechnology",
+        "Laboratory Science & Research",
+        "Environmental Science"
+    ],
     "Finance & Insurance": [
-        "Banking",
+        "Banking & Lending",
+        "Investments & Financial Planning",
         "Insurance",
-        "Investment Management",
-        "Financial Planning",
-        "Lending & Credit",
-        "Payment Processing",
-        "Tax Services",
-        "Wealth Management",
-        "Financial Technology",
-        "Mortgage Services"
+        "Accounting & Tax Services"
+    ],
+    "Business & Professional Services": [
+        "Business Management & Consulting",
+        "Human Resources & Recruiting",
+        "Customer Support",
+        "Office Administration"
+    ],
+    "Sales & Marketing": [
+        "Sales & Business Development",
+        "Marketing & Advertising",
+        "Account Management"
+    ],
+    "Legal & Public Services": [
+        "Legal Services",
+        "Government & Public Administration",
+        "Public Safety & Security"
     ],
     "Retail & Consumer Goods": [
-        "Clothing & Apparel",
-        "Grocery & Supermarkets",
-        "Electronics Retail",
-        "Furniture & Home Goods",
-        "Beauty & Personal Care",
-        "Automotive Retail",
+        "Retail & Store Operations",
         "E-commerce",
-        "General Merchandise",
-        "Sporting Goods",
-        "Wholesale Distribution"
-    ],
-    "Manufacturing & Industrial": [
-        "Automotive Manufacturing",
-        "Electronics Manufacturing",
-        "Machinery & Equipment",
-        "Chemical Manufacturing",
-        "Textile Manufacturing",
-        "Metal Fabrication",
-        "Plastics & Packaging",
-        "Industrial Equipment",
-        "Consumer Product Manufacturing",
-        "Aerospace Manufacturing"
-    ],
-    "Energy & Natural Resources": [
-        "Oil & Gas",
-        "Solar Energy",
-        "Wind Energy",
-        "Nuclear Energy",
-        "Electricity Generation",
-        "Water Utilities",
-        "Waste Management",
-        "Mining & Minerals",
-        "Energy Storage",
-        "Environmental Services"
+        "Wholesale & Consumer Goods"
     ],
     "Transportation & Logistics": [
-        "Trucking & Freight",
-        "Warehousing & Storage",
-        "Shipping & Maritime",
-        "Aviation",
-        "Public Transportation",
-        "Delivery Services",
-        "Supply Chain Management",
-        "Vehicle Rentals",
-        "Rail Transportation",
-        "Logistics Technology"
+        "Driving & Delivery Services",
+        "Warehousing & Supply Chain",
+        "Aviation, Maritime & Rail"
     ],
-    "Lifestyle, Hospitality & Entertainment": [
+    "Energy & Natural Resources": [
+        "Oil, Gas & Mining",
+        "Electricity & Utilities",
+        "Renewable Energy"
+    ],
+    "Hospitality & Food Services": [
         "Restaurants & Food Services",
-        "Hotels & Lodging",
-        "Travel & Tourism",
-        "Sports & Recreation",
+        "Hotels & Tourism",
+        "Events & Hospitality"
+    ],
+    "Education & Training": [
+        "Teaching & Instruction",
+        "Higher Education",
+        "Educational Administration"
+    ],
+    "Media, Lifestyle & Entertainment": [
         "Media & Entertainment",
-        "Events & Conferences",
-        "Gaming",
-        "Personal Services",
-        "Arts & Culture",
-        "Leisure & Attractions"
+        "Creative Arts & Design",
+        "Sports, Fitness & Recreation"
     ]
 }

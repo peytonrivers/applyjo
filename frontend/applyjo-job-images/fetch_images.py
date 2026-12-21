@@ -27,12 +27,12 @@ IMAGE_WIDTH = 960
 IMAGE_HEIGHT = 540
 IMAGE_QUALITY = 82
 
-MANIFEST_PATH = ROOT / "niches.json"
+from taxonomy import image_entries
 CREDITS_PATH = OUTPUT_ROOT / "credits.json"
 
 OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
 
-manifest = json.loads(MANIFEST_PATH.read_text())
+manifest = image_entries()
 
 credits = (
     json.loads(CREDITS_PATH.read_text())
@@ -82,10 +82,11 @@ def save_credits():
 def extract_urls(file):
     content = file.read_text()
 
-    return re.findall(
+    urls = re.findall(
         r"Direct image URL:\s*(https://images\.pexels\.com/[^\s<>)]+)",
         content
     )
+    return list(dict.fromkeys(url.split("?")[0] for url in urls))
 
 
 def get_photo_id(url):
@@ -312,10 +313,7 @@ if duplicates:
     for duplicate in duplicates:
         print(duplicate)
 
-shutil.copy2(
-    MANIFEST_PATH,
-    OUTPUT_ROOT / "niches.json"
-)
+
 
 print("\nStarting downloads...\n")
 
