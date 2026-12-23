@@ -66,7 +66,7 @@ llm = ChatOpenAI(model=MODEL_NAME, temperature=0.3, api_key=openai_key)
 llm2 = ChatOpenAI(model=MODEL_NAME2, reasoning_effort="high", api_key=openai_key)
 llm3 = ChatOpenAI(model=MODEL_NAME2, api_key=openai_key)
 
-print("QWEN API URL:", os.environ["QWEN_API_URL"])
+# llm = ChatOpenAI(model="qwen3.8:27b", base_url=os.environ["QWEN_API_URL"], api_key=os.environ["QWEN_API_KEY"], reasoning_effort="xhigh")
 
 # llm2 = ChatOpenAI(model="qwen3.8:27b", base_url=os.environ["QWEN_API_URL"], api_key=os.environ["QWEN_API_KEY"], reasoning_effort="xhigh")
 
@@ -115,57 +115,85 @@ captcha_verification_process_llm2 = llm2.with_structured_output(CaptchaVerificat
 cloudflare_verification_process_llm2 = llm2.with_structured_output(CloudflareVerificationProcess, include_raw=True)
 quick_workable_time_process_llm2 = llm2.with_structured_output(QuickWorkableTimeProcess, include_raw=True)
 
-model_ratios = [["gpt-5.4-nano", 0.20 / 1000000, 1.25 / 1000000, 0.02 / 1000000], ["gpt-5.6-luna", 0.20 / 1000000, 1.20 / 1000000, 0.02 / 1000000], ["gpt-6-luna", 0.10 / 1000000, 0.50 / 1000000, 0.01 / 1000000], ["qwen3.8:27b", 0.0, 0.0, 0.0]]
+model_ratios = [["gpt-5.4-nano", 0.20 / 1000000, 1.25 / 1000000, 0.02 / 1000000], ["gpt-5.6-luna", 0.20 / 1000000, 1.20 / 1000000, 0.02 / 1000000], ["gpt-6-luna", 0.10 / 1000000, 0.50 / 1000000, 0.01 / 1000000], ["qwen3.8:27b", 0.0, 0.0, 0.0], ["muse-glimmer-1.5:latest", 0.0, 0.0, 0.0]]
 
 def ai_token_tracker(new_tokens: dict, model_name: str, state: ApplicationState):
+    input_cost = 0.0
+    output_cost = 0.0
+    cached_cost = 0.0
     token_check = False
 
-
-    for i in range(len(model_ratios)):
-        current_model = model_ratios[i]
-        current_model_name = current_model[0]
-        if model_name == current_model_name:
+    for current_model in model_ratios:
+        if model_name == current_model[0]:
             input_cost = current_model[1]
             output_cost = current_model[2]
             cached_cost = current_model[3]
             token_check = True
             break
+
+    if not token_check:
+        print(f"No token pricing configured for {model_name}.")
+
+    new_tokens = new_tokens or {}
+
     token_usage = state["token_usage"]
-    tracker = token_usage["tracker"] 
-    tracker += 1
+    tracker = token_usage["tracker"] + 1
+
+    print(f"Model: {model_name}")
     print(f"New count: {tracker}")
-    input_tokens = token_usage['input_tokens']
+
+    input_tokens = token_usage["input_tokens"]
     cached_tokens = token_usage["cached_tokens"]
     output_tokens = token_usage["output_tokens"]
     total_cost = token_usage["total_cost"]
-    new_input_tokens = new_tokens["input_tokens"]
-    new_cached_tokens = new_tokens["input_token_details"]["cache_read"]
-    new_cached_tokens_cost = new_cached_tokens * cached_cost
-    print(f"new input token details: {new_tokens["input_token_details"]}")
-    print(f"new cached tokens: {new_cached_tokens}")
+
+    # Compatible with ChatOpenAI and ChatOllama
+    new_input_tokens = new_tokens.get("input_tokens", 0)
+    new_output_tokens = new_tokens.get("output_tokens", 0)
+
+    input_token_details = new_tokens.get("input_token_details") or {}
+    new_cached_tokens = input_token_details.get("cache_read", 0) or 0
+
+    print(f"New input token details: {input_token_details}")
+    print(f"New input tokens: {new_input_tokens}")
+    print(f"New cached tokens: {new_cached_tokens}")
+    print(f"New output tokens: {new_output_tokens}")
+
+    # Calculate token costs
     after_new_input_tokens = new_input_tokens - new_cached_tokens
+
+    new_cached_tokens_cost = new_cached_tokens * cached_cost
     new_input_token_cost = after_new_input_tokens * input_cost
-    print(new_input_tokens)
-    new_output_tokens = new_tokens["output_tokens"]
-    print(f"new output tokens: {new_output_tokens}")
     new_output_tokens_cost = new_output_tokens * output_cost
-    new_total_cost = new_cached_tokens_cost + new_input_token_cost + new_output_tokens_cost
-    print(f"Current iteration cost: ${new_total_cost}")
+
+    new_total_cost = (
+        new_cached_tokens_cost
+        + new_input_token_cost
+        + new_output_tokens_cost
+    )
+
+    print(f"Current iteration cost: ${new_total_cost:.8f}")
+
+    # Update cumulative statistics
     input_tokens += after_new_input_tokens
-    print(f"Total input tokens: {input_tokens}")
     cached_tokens += new_cached_tokens
-    print(f"Total cached tokens: {cached_tokens}")
     output_tokens += new_output_tokens
-    print(f"Total output tokens: {output_tokens}")
     total = total_cost + new_total_cost
+
     state["token_usage"] = {
         "tracker": tracker,
-         "input_tokens": input_tokens,
-         "cached_tokens": cached_tokens,
-         "output_tokens": output_tokens,
-         "total_cost": total
+        "input_tokens": input_tokens,
+        "cached_tokens": cached_tokens,
+        "output_tokens": output_tokens,
+        "total_cost": total
     }
-    print(f"Total ${total}")
+
+    print(f"Total input tokens: {input_tokens:,}")
+    print(f"Total cached tokens: {cached_tokens:,}")
+    print(f"Total output tokens: {output_tokens:,}")
+    print(f"Total tokens: {input_tokens + cached_tokens + output_tokens:,}")
+    print(f"Total cost: ${total:.8f}")
+
     return state
 
 def refresh_application_emails_process(state: ApplicationState):
@@ -220,22 +248,38 @@ def refresh_application_emails_process(state: ApplicationState):
 
     return state
 
-def details_process(details: dict):
+def details_process(details):
     print(f"details: {details}")
-    new_tokens = details.usage_metadata
-    response_metadata = details.response_metadata
-    total_model_name = response_metadata["model_name"]
-    print(f"total model: {total_model_name}")
-    model_name = ""
-    dash_count = 0
-    for i in range(len(total_model_name)):
-        letter = total_model_name[i]
-        if letter == "-":
-            dash_count += 1
-        if dash_count == 3:
+
+    new_tokens = details.usage_metadata or {}
+    response_metadata = details.response_metadata or {}
+
+    total_model_name = (
+        response_metadata.get("model_name")
+        or response_metadata.get("model")
+        or "unknown"
+    )
+
+    print(f"Total model: {total_model_name}")
+
+    model_name = total_model_name
+
+    # Match known models for token pricing
+    for current_model in sorted(
+        model_ratios, key=lambda model: len(model[0]), reverse=True
+    ):
+        known_model = current_model[0]
+
+        if (
+            total_model_name == known_model
+            or total_model_name.startswith(known_model + "-")
+        ):
+            model_name = known_model
             break
-        model_name += letter
-    return new_tokens, model_name                
+
+    print(f"Model name: {model_name}")
+
+    return new_tokens, model_name       
 
 def empty_pixel_process(state: ApplicationState):
     page = state["current_page"]["page"]
@@ -1509,7 +1553,7 @@ def decide_page(state: ApplicationState):
     decoded_bytes = base64.b64decode(encoded_bytes.encode("utf-8"))
     buffer = io.BytesIO(decoded_bytes)
     image = Image.open(buffer)
-    # image.show()
+    image.show()
     state = refresh_application_emails_process(state=state)
 
     exit = "4. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank , (this should almost never be used)."
@@ -1532,7 +1576,7 @@ def decide_page(state: ApplicationState):
     3. exit - You choose this page if there the url isn't active and there's no apply/forms/verification/forms and the page isn't blank , (this should almost never be used)."
     4. complete - If the application is the complete and fully submitted please mark this as complete so we can tell the user that his application is fully submitted.
 
-    If cookies are present always choose the cookies option.
+    If cookies are present always choose the forms option.
     """
     start_time = time.perf_counter()
     response = decide_page_llm.invoke([
@@ -1962,7 +2006,7 @@ def answser_question_process(state: ApplicationState):
         decoded_bytes2 = base64.b64decode(encoded_bytes2.encode("utf-8"))
         buffer = io.BytesIO(decoded_bytes2)
         image = Image.open(buffer)
-        # image.show()
+        image.show()
         page_elements = []
         state = refresh_application_emails_process(state=state)
         print(f"user emails: {state["user_profile"]["user_emails"]}")
