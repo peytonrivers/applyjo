@@ -20,8 +20,8 @@
       <img class="brand-icon" src="applyjo-logo.svg" alt="" width="44" height="44" />
       <span>Apply<span class="brand-blue">Jo</span></span>
     </a>
-    <a id="settingsProfileLink" class="profile profile-link" hidden href="settings.html" aria-label="Open account settings">
-      <span id="initials" class="avatar"></span>
+    <a id="settingsProfileLink" class="profile profile-link" href="settings.html" aria-label="Open account settings" hidden>
+      <span id="initials" class="avatar">AJ</span>
       <span aria-hidden="true">⌄</span>
     </a>
   </div>
@@ -35,20 +35,21 @@
      Manage your account, subscription, and support.
     </p>
    </section>
-   <div id="settingsLoading" class="settings-loading" role="status" aria-live="polite">
+   <!-- Settings loading screen -->
+   <section id="settingsLoading" class="settings-card settings-loading" aria-live="polite">
     <div id="settingsSpinner" class="settings-spinner" aria-hidden="true"></div>
     <h2 id="settingsLoadingTitle">Loading settings...</h2>
-    <p id="settingsStatus">Preparing your account details, subscription, and preferences.</p>
-    <button hidden id="retryProfile" class="btn btn-outline" type="button">Try again</button>
-   </div>
-   <div id="settingsContent" hidden inert aria-busy="true"></div>
-   <template id="settingsTemplate">
-   <section aria-label="Account profile" class="settings-card account-card">
+    <p id="settingsStatus" role="status">Preparing your account details, subscription, and preferences.</p>
+    <button id="retryProfile" type="button" hidden>Try again</button>
+   </section>
+   <section id="settingsAccountCard" aria-label="Account profile" class="settings-card account-card" hidden>
     <div class="account-summary">
      <span class="avatar profile-avatar" id="profileInitials">
+      AJ
      </span>
      <div class="account-copy">
       <h2 id="profileName">
+       Loading…
       </h2>
       <p id="profileEmail">
       </p>
@@ -1560,7 +1561,7 @@
      </div>
     </section>
    </section>
-   <section aria-labelledby="planHeading" class="settings-card plan-card">
+   <section id="settingsPlanCard" aria-labelledby="planHeading" class="settings-card plan-card" hidden>
     <div class="plan-heading">
      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
       <path d="m2 5 5 5 5-8 5 8 5-5-3 15H5z">
@@ -1575,9 +1576,64 @@
       </p>
      </div>
     </div>
-    <p id="subscriptionStatus" class="billing-note">Current subscription information is not available yet.</p>
-    <div id="settingsPlanGrid" class="plan-grid" aria-label="Available subscription plans"></div>
-    <p id="planCatalogStatus" class="billing-note" role="status"></p>
+    <div class="free-plan current-plan">
+     <span class="plan-badge">
+      Current Plan
+     </span>
+     <h3>
+      Free
+     </h3>
+     <p>
+      2 one-time free job applications
+     </p>
+     <strong>
+      $0.00
+     </strong>
+    </div>
+    <div class="plan-grid">
+     <article class="plan-option">
+      <h3>
+       Starter
+      </h3>
+      <p>
+       25 job applications per week.
+      </p>
+      <p class="plan-price">
+       <strong>
+        $19.99
+       </strong>
+       / week
+      </p>
+     </article>
+     <article class="plan-option">
+      <h3>
+       Pro
+      </h3>
+      <p>
+       60 job applications per week.
+      </p>
+      <p class="plan-price">
+       <strong>
+        $49.99
+       </strong>
+       / week
+      </p>
+     </article>
+     <article class="plan-option">
+      <h3>
+       Elite
+      </h3>
+      <p>
+       100 job applications per week.
+      </p>
+      <p class="plan-price">
+       <strong>
+        $59.99
+       </strong>
+       / week
+      </p>
+     </article>
+    </div>
     <button class="btn btn-outline cancel-subscription" disabled="" type="button">
      Cancel Subscription
     </button>
@@ -1607,8 +1663,6 @@
      </button>
     </div>
    </section>
-   </template>
-   <noscript>JavaScript is required to view your settings.</noscript>
   </main>
   <nav class="bottom-nav" aria-label="Dashboard navigation">
   <div class="nav-inner">
