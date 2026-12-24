@@ -189,12 +189,16 @@ body {
 .brand-icon { color: var(--blue); }
 
 .brand {
-  font-weight: 600;
-  font-size: 1.15rem;
-  letter-spacing: -0.01em;
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
   text-decoration: none;
   cursor: pointer;
-  color: black;
+  color: var(--text);
+}
+
+.brand-blue {
+  color: #0869ed;
 }
 
 
@@ -560,6 +564,17 @@ img {
   color: rgba(16, 17, 20, 0.55);
   font-weight: 600;
   font-size: 0.95rem;
+}
+
+.footer-brand .brand {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.footer-brand .brand-blue {
+  display: inline;
+  margin: 0;
+  padding: 0;
 }
 
 
@@ -1179,11 +1194,6 @@ img {
 .brand-icon.small {
   width: 22px;
   height: 22px;
-}
-.footer-brand .brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* ============================================================

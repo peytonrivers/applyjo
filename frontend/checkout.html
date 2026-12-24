@@ -1,0 +1,103 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8" />
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0" />
+
+    <title>ApplyJo • Checkout</title>
+
+    <link rel="icon"
+          href="applyjo-logo.svg"
+          type="image/svg+xml" />
+
+    <link rel="stylesheet" href="checkout.css" />
+
+    <script src="https://js.stripe.com/v3/" defer></script>
+    <script src="style.js" defer></script>
+    <script src="checkout.js" defer></script>
+
+</head>
+
+<body>
+
+    <!-- ==================================================
+         SITE HEADER
+         ================================================== -->
+
+    <header class="site-header">
+
+        <div class="header-box">
+
+            <a class="header-box-left brand"
+               href="index.html">
+
+                <img
+                    class="brand-icon"
+                    src="applyjo-logo.svg"
+                    alt=""
+                    width="44"
+                    height="44"
+                />
+
+                <span>
+                    Apply<span class="brand-blue">Jo</span>
+                </span>
+
+            </a>
+
+            <a class="back-button" href="index.html">
+                Back
+            </a>
+
+        </div>
+
+    </header>
+
+
+    <!-- ==================================================
+         CHECKOUT PAGE
+         ================================================== -->
+
+    <main class="container">
+
+        <div class="page-heading">
+
+            <h1>Checkout</h1>
+
+            <p>Complete your subscription securely.</p>
+
+        </div>
+
+
+        <!-- ==============================================
+             DYNAMIC CHECKOUT CONTENT
+
+             JavaScript renders:
+             - Loading state
+             - Error state
+             - Subscription plans
+             - Selected plan
+             - Stripe Payment Element
+             - Order summary
+             - Subscribe button
+             ============================================== -->
+
+        <div id="checkoutContent"
+             aria-busy="true">
+        </div>
+
+        <noscript>
+            JavaScript is required to complete your
+            subscription.
+        </noscript>
+
+    </main>
+
+</body>
+
+</html>

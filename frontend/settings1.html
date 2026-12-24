@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>
+   ApplyJo • Settings
+  </title>
+  <link href="applyjo-logo.svg" rel="icon" type="image/svg+xml"/>
+  <link href="settings.css" rel="stylesheet"/>
+  <script defer="" src="style.js">
+  </script>
+  <script defer="" src="settings.js">
+  </script>
+ </head>
+ <body>
+  <header class="site-header">
+  <div class="header-box">
+    <a class="header-box-left brand" href="apply.html">
+      <img class="brand-icon" src="applyjo-logo.svg" alt="" width="44" height="44" />
+      <span>Apply<span class="brand-blue">Jo</span></span>
+    </a>
+    <a class="profile profile-link" href="settings.html" aria-label="Open account settings">
+      <span id="initials" class="avatar">AJ</span>
+      <span aria-hidden="true">⌄</span>
+    </a>
+  </div>
+</header>
+  <main class="container settings-container">
+   <section class="settings-heading">
+    <h1>
+     Settings
+    </h1>
+    <p>
+     Manage your account, subscription, and support.
+    </p>
+   </section>
+   <p id="settingsStatus" role="status">
+    Loading your profile…
+   </p>
+   <button hidden="" id="retryProfile" type="button">
+    Try again
+   </button>
+   <section aria-label="Account profile" class="settings-card account-card">
+    <div class="account-summary">
+     <span class="avatar profile-avatar" id="profileInitials">
+      AJ
+     </span>
+     <div class="account-copy">
+      <h2 id="profileName">
+       Loading…
+      </h2>
+      <p id="profileEmail">
+      </p>
+     </div>
+     <button class="btn btn-outline edit-profile" disabled="" id="editProfile" type="button">
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+       <path d="m4 16 12-12 4 4L8 20H4zM14 6l4 4">
+       </path>
+      </svg>
+      Edit Profile
+     </button>
+    </div>
+    <section class="settings-section">
+     <button aria-controls="personalPanel" aria-expanded="false" class="settings-toggle" disabled="" id="personalToggle" type="button">
+      <span class="section-icon">
+       <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+        <circle cx="12" cy="7" r="4">
+        </circle>
+        <path d="M3 21v-3a9 9 0 0 1 18 0v3z">
+        </path>
+       </svg>
+      </span>
+      <span class="section-copy">
+       <strong>
+        Personal Information
+       </strong>
+       <span>
+        Update your details, contact info, and demographic information.
+       </span>
+      </span>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+       <path d="m9 5 7 7-7 7">
+       </path>
+      </svg>
+     </button>
+     <div class="settings-panel" hidden="" id="personalPanel">
+      <form autocomplete="on" class="register-form settings-form" data-section="personal" id="settingsPersonalForm">
+       <!-- BASIC INFORMATION -->
+       <div class="form-section-heading">
+        <h2>
+         Basic Information
+        </h2>
+        <p>
+         Tell us a little about yourself.
+        </p>
+       </div>
+       <!-- FIRST AND LAST NAME -->
+       <div class="grid-two">
+        <div class="field">
+         <label class="field-label" for="firstName">
+          First Name
+         </label>
+         <input autocomplete="given-name" class="field-input field-input-square" id="firstName" name="firstName" placeholder="John" required="" type="text"/>
+        </div>
+        <div class="field">
+         <label class="field-label" for="lastName">
+          Last Name
+         </label>
+         <input autocomplete="family-name" class="field-input field-input-square" id="lastName" name="lastName" placeholder="Doe" required="" type="text"/>
+        </div>
+       </div>
+       <!-- MIDDLE AND PREFERRED NAME -->
+       <div class="grid-two">
+        <div class="field">
+         <label class="field-label" for="middleName">
+          Middle Name
+          <span class="optional-label">
+           (Optional)
+          </span>
+         </label>
+         <input autocomplete="additional-name" class="field-input field-input-square" id="middleName" name="middleName" placeholder="Michael" type="text"/>
+        </div>
+        <div class="field">
+         <label class="field-label" for="preferredName">
+          Preferred Name
+          <span class="optional-label">
+           (Optional)
+          </span>
+         </label>
+         <input autocomplete="nickname" class="field-input field-input-square" id="preferredName" name="preferredName" placeholder="Johnny" type="text"/>
+        </div>
+       </div>
+       <!-- PHONE NUMBER -->
+       <div class="field">
+        <label class="field-label" for="phoneNumber">
+         Phone Number
+        </label>
+        <input autocomplete="tel" class="field-input field-input-square" id="phoneNumber" name="phoneNumber" placeholder="(555) 123-4567" required="" type="tel"/>
+       </div>
+       <!-- AGE ELIGIBILITY -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you 18 years of age or older?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option" for="ageYes">
+          <input id="ageYes" name="over18" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option" for="ageNo">
+          <input id="ageNo" name="over18" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- SECTION DIVIDER -->
+       <div class="form-divider">
+       </div>
+       <!-- RESIDENTIAL ADDRESS -->
+       <div class="form-section-heading">
+        <h2>
+         Residential Address
+        </h2>
+        <p>
+         Provide the address you would like to use
+                on your job applications.
+        </p>
+       </div>
+       <!-- COUNTRY -->
+       <div class="field">
+        <label class="field-label" for="country">
+         Country
+        </label>
+        <select autocomplete="country-name" class="field-input field-input-square" id="country" name="country" required="">
+         <option disabled="" selected="" value="">
+          Select your country
+         </option>
+         <option value="United States">
+          United States
+         </option>
+        </select>
+       </div>
+       <!-- ADDRESS LINE 1 -->
+       <div class="field">
+        <label class="field-label" for="addressLine1">
+         Address Line 1
+        </label>
+        <input autocomplete="address-line1" class="field-input field-input-square" id="addressLine1" name="addressLine1" placeholder="123 Main Street" required="" type="text"/>
+       </div>
+       <!-- ADDRESS LINE 2 -->
+       <div class="field">
+        <label class="field-label" for="addressLine2">
+         Address Line 2
+         <span class="optional-label">
+          (Optional)
+         </span>
+        </label>
+        <input autocomplete="address-line2" class="field-input field-input-square" id="addressLine2" name="addressLine2" placeholder="Apartment, suite, unit, etc." type="text"/>
+       </div>
+       <!-- CITY AND STATE -->
+       <div class="grid-two">
+        <div class="field">
+         <label class="field-label" for="city">
+          City
+         </label>
+         <input autocomplete="address-level2" class="field-input field-input-square" id="city" name="city" placeholder="Charlotte" required="" type="text"/>
+        </div>
+        <div class="field">
+         <label class="field-label" for="state">
+          State
+         </label>
+         <select autocomplete="address-level1" class="field-input field-input-square" id="state" name="state" required="">
+          <option disabled="" selected="" value="">
+           Select your state
+          </option>
+          <option value="Alabama">
+           Alabama
+          </option>
+          <option value="Alaska">
+           Alaska
+          </option>
+          <option value="Arizona">
+           Arizona
+          </option>
+          <option value="Arkansas">
+           Arkansas
+          </option>
+          <option value="California">
+           California
+          </option>
+          <option value="Colorado">
+           Colorado
+          </option>
+          <option value="Connecticut">
+           Connecticut
+          </option>
+          <option value="Delaware">
+           Delaware
+          </option>
+          <option value="District of Columbia">
+           District of Columbia
+          </option>
+          <option value="Florida">
+           Florida
+          </option>
+          <option value="Georgia">
+           Georgia
+          </option>
+          <option value="Hawaii">
+           Hawaii
+          </option>
+          <option value="Idaho">
+           Idaho
+          </option>
+          <option value="Illinois">
+           Illinois
+          </option>
+          <option value="Indiana">
+           Indiana
+          </option>
+          <option value="Iowa">
+           Iowa
+          </option>
+          <option value="Kansas">
+           Kansas
+          </option>
+          <option value="Kentucky">
+           Kentucky
+          </option>
+          <option value="Louisiana">
+           Louisiana
+          </option>
+          <option value="Maine">
+           Maine
+          </option>
+          <option value="Maryland">
+           Maryland
+          </option>
+          <option value="Massachusetts">
+           Massachusetts
+          </option>
+          <option value="Michigan">
+           Michigan
+          </option>
+          <option value="Minnesota">
+           Minnesota
+          </option>
+          <option value="Mississippi">
+           Mississippi
+          </option>
+          <option value="Missouri">
+           Missouri
+          </option>
+          <option value="Montana">
+           Montana
+          </option>
+          <option value="Nebraska">
+           Nebraska
+          </option>
+          <option value="Nevada">
+           Nevada
+          </option>
+          <option value="New Hampshire">
+           New Hampshire
+          </option>
+          <option value="New Jersey">
+           New Jersey
+          </option>
+          <option value="New Mexico">
+           New Mexico
+          </option>
+          <option value="New York">
+           New York
+          </option>
+          <option value="North Carolina">
+           North Carolina
+          </option>
+          <option value="North Dakota">
+           North Dakota
+          </option>
+          <option value="Ohio">
+           Ohio
+          </option>
+          <option value="Oklahoma">
+           Oklahoma
+          </option>
+          <option value="Oregon">
+           Oregon
+          </option>
+          <option value="Pennsylvania">
+           Pennsylvania
+          </option>
+          <option value="Rhode Island">
+           Rhode Island
+          </option>
+          <option value="South Carolina">
+           South Carolina
+          </option>
+          <option value="South Dakota">
+           South Dakota
+          </option>
+          <option value="Tennessee">
+           Tennessee
+          </option>
+          <option value="Texas">
+           Texas
+          </option>
+          <option value="Utah">
+           Utah
+          </option>
+          <option value="Vermont">
+           Vermont
+          </option>
+          <option value="Virginia">
+           Virginia
+          </option>
+          <option value="Washington">
+           Washington
+          </option>
+          <option value="West Virginia">
+           West Virginia
+          </option>
+          <option value="Wisconsin">
+           Wisconsin
+          </option>
+          <option value="Wyoming">
+           Wyoming
+          </option>
+         </select>
+        </div>
+       </div>
+       <!-- ZIP CODE -->
+       <div class="field">
+        <label class="field-label" for="zipCode">
+         ZIP Code
+        </label>
+        <input autocomplete="postal-code" class="field-input field-input-square" id="zipCode" inputmode="numeric" maxlength="10" name="zipCode" pattern="[0-9]{5}(-[0-9]{4})?" placeholder="28223" required="" title="Enter a valid 5-digit or ZIP+4 code." type="text"/>
+       </div>
+       <!-- CONTINUE BUTTON -->
+       <!-- TRUST INDICATORS -->
+       <div class="form-divider">
+       </div>
+       <div class="form-section-heading">
+        <h2>
+         Demographic Information
+        </h2>
+        <p>
+         Voluntary employment disclosures.
+        </p>
+       </div>
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         What is your gender?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="gender" required="" type="radio" value="male"/>
+          <span>
+           Male
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="gender" required="" type="radio" value="female"/>
+          <span>
+           Female
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you Hispanic or Latino?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="hispanic_or_latino" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="hispanic_or_latino" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <div class="field">
+        <label class="field-label" for="race">
+         What is your race?
+        </label>
+        <select class="field-input" id="race" name="race" required="">
+         <option disabled="" selected="" value="">
+          Select an answer
+         </option>
+         <option value="american_indian_alaska_native">
+          American Indian or Alaska Native
+         </option>
+         <option value="asian">
+          Asian
+         </option>
+         <option value="black_african_american">
+          Black or African American
+         </option>
+         <option value="native_hawaiian_pacific_islander">
+          Native Hawaiian or Other Pacific Islander
+         </option>
+         <option value="white">
+          White
+         </option>
+         <option value="middle_eastern_north_african">
+          Middle Eastern or North African
+         </option>
+        </select>
+       </div>
+       <fieldset class="field radio-field hidden" hidden="" id="multipleRacesField">
+        <legend class="field-label">
+         Select all races that apply to you.
+        </legend>
+        <div class="checkbox-group">
+         <label class="checkbox-option">
+          <input disabled="" name="multiple_races" type="checkbox" value="american_indian_alaska_native"/>
+          <span>
+           American Indian or Alaska Native
+          </span>
+         </label>
+         <label class="checkbox-option">
+          <input disabled="" name="multiple_races" type="checkbox" value="asian"/>
+          <span>
+           Asian
+          </span>
+         </label>
+         <label class="checkbox-option">
+          <input disabled="" name="multiple_races" type="checkbox" value="black_african_american"/>
+          <span>
+           Black or African American
+          </span>
+         </label>
+         <label class="checkbox-option">
+          <input disabled="" name="multiple_races" type="checkbox" value="native_hawaiian_pacific_islander"/>
+          <span>
+           Native Hawaiian or Other Pacific Islander
+          </span>
+         </label>
+         <label class="checkbox-option">
+          <input disabled="" name="multiple_races" type="checkbox" value="white"/>
+          <span>
+           White
+          </span>
+         </label>
+         <label class="checkbox-option">
+          <input disabled="" name="multiple_races" type="checkbox" value="middle_eastern_north_african"/>
+          <span>
+           Middle Eastern or North African
+          </span>
+         </label>
+        </div>
+        <span aria-live="polite" id="raceSelectionCounter">
+         0 races selected
+        </span>
+        <span hidden="" id="raceSelectionError">
+         Select at least two races.
+        </span>
+       </fieldset>
+       <div class="field">
+        <label class="field-label" for="veteran">
+         What is your veteran status?
+        </label>
+        <select class="field-input" id="veteran" name="veteran" required="">
+         <option disabled="" selected="" value="">
+          Select an answer
+         </option>
+         <option value="not_veteran">
+          I am not a veteran
+         </option>
+         <option value="protected_veteran">
+          I am a protected veteran
+         </option>
+         <option value="non_protected_veteran">
+          I am a veteran but not a protected veteran
+         </option>
+        </select>
+       </div>
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Do you have a disability?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="disability" required="" type="radio" value="yes"/>
+          <span>
+           Yes, I have a disability or have had one in the past.
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="disability" required="" type="radio" value="no"/>
+          <span>
+           No, I do not have a disability and have not had one in the past.
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <p class="security-privacy-note">
+        Providing demographic information is voluntary. Your answers are intended only for applicable voluntary employment disclosures.
+       </p>
+       <p class="settings-error" hidden="" role="alert">
+       </p>
+       <div class="form-actions">
+        <button class="btn btn-outline" data-cancel="personal" type="button">
+         Cancel
+        </button>
+        <button class="btn btn-primary" disabled="" type="submit">
+         Save Changes
+        </button>
+       </div>
+      </form>
+     </div>
+    </section>
+    <section class="settings-section">
+     <button aria-controls="skillPanel" aria-expanded="false" class="settings-toggle" disabled="" id="skillToggle" type="button">
+      <span class="section-icon">
+       <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+        <path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h8">
+        </path>
+       </svg>
+      </span>
+      <span class="section-copy">
+       <strong>
+        Application Profile
+       </strong>
+       <span>
+        Manage your resume, cover letter, experience, and education.
+       </span>
+      </span>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+       <path d="m9 5 7 7-7 7">
+       </path>
+      </svg>
+     </button>
+     <div class="settings-panel" hidden="" id="skillPanel">
+      <form autocomplete="on" class="register-form settings-form" data-section="skill" id="settingsSkillForm">
+       <div class="form-section-heading">
+        <h2>
+         Professional Links
+        </h2>
+        <p>
+         Add links to your professional profiles.
+        </p>
+       </div>
+       <div class="field">
+        <label class="field-label" for="linkedinUrl">
+         LinkedIn URL
+         <span class="optional-label">
+          (Optional)
+         </span>
+        </label>
+        <input class="field-input" id="linkedinUrl" inputmode="url" name="linkedin_url" placeholder="https://linkedin.com/in/yourname" type="text"/>
+       </div>
+       <div class="field">
+        <label class="field-label" for="githubUrl">
+         GitHub URL
+         <span class="optional-label">
+          (Optional)
+         </span>
+        </label>
+        <input class="field-input" id="githubUrl" inputmode="url" name="github_url" placeholder="https://github.com/yourname" type="text"/>
+       </div>
+       <div class="field">
+        <label class="field-label" for="portfolioUrl">
+         Portfolio or Personal Website
+         <span class="optional-label">
+          (Optional)
+         </span>
+        </label>
+        <input class="field-input" id="portfolioUrl" inputmode="url" name="portfolio_url" placeholder="https://yourwebsite.com" type="text"/>
+       </div>
+       <div class="form-divider">
+       </div>
+       <div class="form-section-heading">
+        <h2>
+         Documents
+        </h2>
+        <p>
+         Replace your existing documents only if needed.
+        </p>
+       </div>
+       <div class="field upload-field">
+        <label class="field-label" for="resume">
+         Resume
+        </label>
+        <label class="upload-box" for="resume">
+         <span id="resumeFileName">
+          Loading current document…
+         </span>
+         <span class="browse-pill">
+          Replace
+         </span>
+        </label>
+        <input accept=".pdf,.docx" class="file-input" id="resume" name="resume" type="file"/>
+        <p class="field-help">
+         PDF or DOCX. Maximum 5MB. Leave unchanged to keep your current document.
+        </p>
+       </div>
+       <div class="field upload-field">
+        <label class="field-label" for="coverLetter">
+         Cover Letter
+        </label>
+        <label class="upload-box" for="coverLetter">
+         <span id="coverLetterFileName">
+          Loading current document…
+         </span>
+         <span class="browse-pill">
+          Replace
+         </span>
+        </label>
+        <input accept=".pdf,.docx" class="file-input" id="coverLetter" name="cover_letter" type="file"/>
+        <p class="field-help">
+         PDF or DOCX. Maximum 5MB. Leave unchanged to keep your current document.
+        </p>
+       </div>
+       <div class="form-divider">
+       </div>
+       <div class="form-section-heading">
+        <h2>
+         Work Experience
+        </h2>
+       </div>
+       <div id="work-experience-section">
+        <button class="btn btn-outline" id="show-work-experience" type="button">
+         + Add Work Experience
+        </button>
+        <div class="hidden" id="work-experience">
+         <div id="work-experience-container">
+         </div>
+         <button class="btn btn-outline" id="continue-work-experience" type="button">
+          + Add More Work Experience
+         </button>
+        </div>
+       </div>
+       <div class="form-divider">
+       </div>
+       <div class="form-section-heading">
+        <h2>
+         Education
+        </h2>
+       </div>
+       <div id="education-section">
+        <button class="btn btn-outline" id="show-education" type="button">
+         + Add Education
+        </button>
+        <div class="hidden" id="education">
+         <div id="education-container">
+         </div>
+         <button class="btn btn-outline" id="continue-education" type="button">
+          + Add More Education
+         </button>
+        </div>
+       </div>
+       <div class="form-divider">
+       </div>
+       <div class="form-section-heading">
+        <h2>
+         Additional Professional Information
+        </h2>
+       </div>
+       <div class="field">
+        <label class="field-label" for="extraProfessionalInformation">
+         Additional Information About Yourself (Optional)
+        </label>
+        <textarea class="field-input field-textarea" data-word-limit="100" id="extraProfessionalInformation" name="extra_professional_information" rows="5"></textarea>
+        <div class="textarea-footer">
+         <p class="field-help">
+          Maximum 100 words.
+         </p>
+         <span class="word-counter" id="extraProfessionalInformationCounter">
+          0 / 100 words
+         </span>
+        </div>
+        <p class="security-privacy-note">
+         Do not include passwords, Social Security numbers, or confidential information.
+        </p>
+       </div>
+       <p class="settings-error" hidden="" role="alert">
+       </p>
+       <div class="form-actions">
+        <button class="btn btn-outline" data-cancel="skill" type="button">
+         Cancel
+        </button>
+        <button class="btn btn-primary" disabled="" type="submit">
+         Save Changes
+        </button>
+       </div>
+      </form>
+     </div>
+    </section>
+    <section class="settings-section">
+     <button aria-controls="preferencesPanel" aria-expanded="false" class="settings-toggle" disabled="" id="preferencesToggle" type="button">
+      <span class="section-icon">
+       <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+        <path d="M3 6h18M3 12h18M3 18h18">
+        </path>
+        <circle cx="8" cy="6" r="2">
+        </circle>
+        <circle cx="16" cy="12" r="2">
+        </circle>
+        <circle cx="10" cy="18" r="2">
+        </circle>
+       </svg>
+      </span>
+      <span class="section-copy">
+       <strong>
+        Job Preferences
+       </strong>
+       <span>
+        Update your salary, availability, and other preferences.
+       </span>
+      </span>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+       <path d="m9 5 7 7-7 7">
+       </path>
+      </svg>
+     </button>
+     <div class="settings-panel" hidden="" id="preferencesPanel">
+      <form autocomplete="on" class="register-form settings-form" data-section="preferences" id="settingsPreferencesForm">
+       <!-- COMPENSATION & AVAILABILITY -->
+       <div class="form-section-heading">
+        <h2>
+         Compensation &amp; Availability
+        </h2>
+        <p>
+         Tell us about your salary expectations
+                and availability.
+        </p>
+       </div>
+       <!-- SALARY RANGE -->
+       <div class="field">
+        <label class="field-label" id="salaryRangeLabel">
+         Desired Annual Salary Range
+         <span class="optional-label">
+          (Optional)
+         </span>
+        </label>
+        <div aria-labelledby="salaryRangeLabel" class="grid-two" role="group">
+         <div class="field">
+          <label class="field-label" for="minimumSalary">
+           Minimum Salary
+          </label>
+          <div class="salary-input-wrapper">
+           <span class="currency-symbol">
+            $
+           </span>
+           <input class="field-input salary-input" id="minimumSalary" inputmode="numeric" min="0" name="minimum_salary" placeholder="60000" step="1" type="number"/>
+          </div>
+         </div>
+         <div class="field">
+          <label class="field-label" for="maximumSalary">
+           Maximum Salary
+          </label>
+          <div class="salary-input-wrapper">
+           <span class="currency-symbol">
+            $
+           </span>
+           <input class="field-input salary-input" id="maximumSalary" inputmode="numeric" min="0" name="maximum_salary" placeholder="90000" step="1" type="number"/>
+          </div>
+         </div>
+        </div>
+        <p class="field-help">
+         Enter your desired annual salary range in USD.
+        </p>
+        <p class="field-error hidden" id="salaryError" role="alert">
+        </p>
+       </div>
+       <!-- AVAILABLE START DATE -->
+       <div class="field">
+        <label class="field-label" for="availableStartDate">
+         Available Start Date
+         <span class="optional-label">
+          (Optional)
+         </span>
+        </label>
+        <input class="field-input" id="availableStartDate" name="available_start_date" type="date"/>
+       </div>
+       <div class="form-divider">
+       </div>
+       <!-- RELOCATION & TRAVEL -->
+       <div class="form-section-heading">
+        <h2>
+         Relocation &amp; Travel
+        </h2>
+        <p>
+         Let us know your flexibility when it comes
+                to location and business travel.
+        </p>
+       </div>
+       <!-- RELOCATION -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to relocate?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_to_relocate" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_to_relocate" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- TRAVEL -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to travel for work?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_to_travel" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_to_travel" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- TRAVEL PERCENTAGE -->
+       <div class="field hidden" id="travelPercentageField">
+        <label class="field-label" for="travelPercentage">
+         What percentage of time are you willing to travel?
+        </label>
+        <select class="field-input" disabled="" id="travelPercentage" name="travel_percentage">
+         <option selected="" value="">
+          Select travel percentage
+         </option>
+         <option value="10">
+          Up to 10%
+         </option>
+         <option value="25">
+          Up to 25%
+         </option>
+         <option value="50">
+          Up to 50%
+         </option>
+         <option value="75">
+          Up to 75%
+         </option>
+         <option value="100">
+          Up to 100%
+         </option>
+        </select>
+       </div>
+       <div class="form-divider">
+       </div>
+       <!-- WORK SCHEDULE -->
+       <div class="form-section-heading">
+        <h2>
+         Work Schedule
+        </h2>
+        <p>
+         Let us know your scheduling flexibility.
+        </p>
+       </div>
+       <!-- WEEKENDS -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to work weekends?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_to_work_weekends" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_to_work_weekends" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- EVENINGS -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to work evenings?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_to_work_evenings" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_to_work_evenings" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- OVERTIME -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to work overtime?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_to_work_overtime" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_to_work_overtime" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- HOLIDAYS -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to work holidays?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_to_work_holidays" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_to_work_holidays" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- FLEXIBLE SHIFTS -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to work flexible shifts?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_to_work_flexible_shifts" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_to_work_flexible_shifts" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <div class="form-divider">
+       </div>
+       <!-- OPTIONAL QUESTIONS NOTICE -->
+       <p class="optional-notice">
+        All questions on this page are optional.
+              You can continue without answering them.
+       </p>
+       <!-- SUBMIT BUTTON -->
+       <!-- TRUST INDICATORS -->
+       <p class="settings-error" hidden="" role="alert">
+       </p>
+       <div class="form-actions">
+        <button class="btn btn-outline" data-cancel="preferences" type="button">
+         Cancel
+        </button>
+        <button class="btn btn-primary" disabled="" type="submit">
+         Save Changes
+        </button>
+       </div>
+      </form>
+     </div>
+    </section>
+    <section class="settings-section">
+     <button aria-controls="securityPanel" aria-expanded="false" class="settings-toggle" disabled="" id="securityToggle" type="button">
+      <span class="section-icon">
+       <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+        <path d="m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6zM8 12l3 3 5-6">
+        </path>
+       </svg>
+      </span>
+      <span class="section-copy">
+       <strong>
+        Security
+       </strong>
+       <span>
+        Manage employment eligibility and security information.
+       </span>
+      </span>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+       <path d="m9 5 7 7-7 7">
+       </path>
+      </svg>
+     </button>
+     <div class="settings-panel" hidden="" id="securityPanel">
+      <form autocomplete="on" class="register-form settings-form" data-section="security" id="settingsSecurityForm">
+       <!-- EMPLOYMENT ELIGIBILITY -->
+       <div class="form-section-heading">
+        <h2>
+         Employment Eligibility
+        </h2>
+        <p>
+         Tell us about your authorization to work
+                in the United States.
+        </p>
+       </div>
+       <!-- US CITIZENSHIP -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you a U.S. citizen?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="us_citizen" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="us_citizen" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- WORK AUTHORIZATION -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you legally authorized to work in the United States?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="work_authorized" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="work_authorized" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- CURRENT SPONSORSHIP -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Do you currently require employment visa sponsorship?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="requires_sponsorship" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="requires_sponsorship" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- FUTURE SPONSORSHIP -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Will you require employment visa sponsorship in the future?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="requires_future_sponsorship" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="requires_future_sponsorship" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <div class="form-divider">
+       </div>
+       <!-- EMPLOYMENT SCREENING -->
+       <div class="form-section-heading">
+        <h2>
+         Employment Screening
+        </h2>
+        <p>
+         Let us know your willingness to participate
+                in common pre-employment screening procedures.
+        </p>
+       </div>
+       <!-- BACKGROUND CHECK -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to undergo a background check?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_background_check" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_background_check" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- DRUG SCREENING -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to undergo a drug screening?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_drug_screening" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_drug_screening" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- FINGERPRINTING -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you willing to undergo fingerprinting?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="willing_fingerprinting" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="willing_fingerprinting" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <div class="form-divider">
+       </div>
+       <!-- GOVERNMENT EMPLOYMENT -->
+       <div class="form-section-heading">
+        <h2>
+         Government Employment
+        </h2>
+        <p>
+         Provide information relevant to government
+                and public sector employment opportunities.
+        </p>
+       </div>
+       <!-- GOVERNMENT INTEREST -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you interested in government employment?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="interested_government_employment" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="interested_government_employment" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- CONDITIONAL GOVERNMENT QUESTIONS -->
+       <div class="conditional-group hidden" id="governmentQuestions">
+        <!-- GOVERNMENT EMPLOYEE -->
+        <fieldset class="field radio-field">
+         <legend class="field-label">
+          Are you currently or have you previously been
+                  a government employee?
+         </legend>
+         <div class="radio-group">
+          <label class="radio-option">
+           <input disabled="" name="government_employee" type="radio" value="yes"/>
+           <span>
+            Yes
+           </span>
+          </label>
+          <label class="radio-option">
+           <input disabled="" name="government_employee" type="radio" value="no"/>
+           <span>
+            No
+           </span>
+          </label>
+         </div>
+        </fieldset>
+        <!-- GOVERNMENT CONTRACTOR -->
+        <fieldset class="field radio-field">
+         <legend class="field-label">
+          Are you currently or have you previously been
+                  a government contractor?
+         </legend>
+         <div class="radio-group">
+          <label class="radio-option">
+           <input disabled="" name="government_contractor" type="radio" value="yes"/>
+           <span>
+            Yes
+           </span>
+          </label>
+          <label class="radio-option">
+           <input disabled="" name="government_contractor" type="radio" value="no"/>
+           <span>
+            No
+           </span>
+          </label>
+         </div>
+        </fieldset>
+        <!-- SELECTIVE SERVICE -->
+        <fieldset class="field radio-field">
+         <legend class="field-label">
+          Are you registered with the Selective Service System?
+         </legend>
+         <div class="radio-group radio-group-three">
+          <label class="radio-option">
+           <input disabled="" name="selective_service" type="radio" value="yes"/>
+           <span>
+            Yes
+           </span>
+          </label>
+          <label class="radio-option">
+           <input disabled="" name="selective_service" type="radio" value="no"/>
+           <span>
+            No
+           </span>
+          </label>
+          <label class="radio-option">
+           <input disabled="" name="selective_service" type="radio" value="not_applicable"/>
+           <span>
+            Not Applicable
+           </span>
+          </label>
+         </div>
+        </fieldset>
+        <!-- VETERANS PREFERENCE -->
+        <fieldset class="field radio-field">
+         <legend class="field-label">
+          Are you eligible for veterans' preference
+                  in government employment?
+         </legend>
+         <div class="radio-group radio-group-three">
+          <label class="radio-option">
+           <input disabled="" name="veterans_preference" type="radio" value="yes"/>
+           <span>
+            Yes
+           </span>
+          </label>
+          <label class="radio-option">
+           <input disabled="" name="veterans_preference" type="radio" value="no"/>
+           <span>
+            No
+           </span>
+          </label>
+          <label class="radio-option">
+           <input disabled="" name="veterans_preference" type="radio" value="not_applicable"/>
+           <span>
+            Not Applicable
+           </span>
+          </label>
+         </div>
+        </fieldset>
+       </div>
+       <div class="form-divider">
+       </div>
+       <!-- SECURITY CLEARANCE -->
+       <div class="form-section-heading">
+        <h2>
+         Security Clearance
+        </h2>
+        <p>
+         Let us know if you currently hold
+                a government security clearance.
+        </p>
+       </div>
+       <!-- CURRENT CLEARANCE -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Do you currently hold a security clearance?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="has_security_clearance" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="has_security_clearance" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- CONDITIONAL CLEARANCE LEVEL -->
+       <div class="conditional-group hidden" id="securityClearanceQuestions">
+        <div class="field">
+         <label class="field-label" for="securityClearanceLevel">
+          What level of security clearance do you hold?
+         </label>
+         <select class="field-input" disabled="" id="securityClearanceLevel" name="security_clearance_level">
+          <option value="">
+           Select clearance level
+          </option>
+          <option value="confidential">
+           Confidential
+          </option>
+          <option value="secret">
+           Secret
+          </option>
+          <option value="top_secret">
+           Top Secret
+          </option>
+          <option value="top_secret_sci">
+           Top Secret / SCI
+          </option>
+          <option value="other">
+           Other
+          </option>
+         </select>
+        </div>
+        <!-- OTHER CLEARANCE -->
+        <div class="field hidden" id="otherClearanceField">
+         <label class="field-label" for="otherClearance">
+          Specify your clearance type
+         </label>
+         <input class="field-input" disabled="" id="otherClearance" maxlength="150" name="other_security_clearance" placeholder="Enter clearance type" type="text"/>
+        </div>
+       </div>
+       <div class="form-divider">
+       </div>
+       <!-- EMPLOYMENT AGREEMENTS -->
+       <div class="form-section-heading">
+        <h2>
+         Employment Agreements
+        </h2>
+        <p>
+         Tell us about any existing agreements that
+                may affect your future employment.
+        </p>
+       </div>
+       <!-- NDA -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you currently subject to a non-disclosure
+                agreement (NDA)?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="has_nda" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="has_nda" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- CONDITIONAL NDA EXPLANATION -->
+       <div class="field hidden" id="ndaExplanationField">
+        <label class="field-label" for="ndaExplanation">
+         Please explain any relevant NDA restrictions
+        </label>
+        <textarea class="field-input field-textarea" data-word-limit="100" disabled="" id="ndaExplanation" name="nda_explanation" placeholder="Briefly describe any restrictions that may affect your future employment..." rows="4"></textarea>
+        <div class="textarea-footer">
+         <p class="field-help">
+          Do not include confidential or proprietary information.
+         </p>
+         <span class="word-counter" id="ndaExplanationCounter">
+          0 / 100 words
+         </span>
+        </div>
+       </div>
+       <!-- NON-COMPETE -->
+       <fieldset class="field radio-field">
+        <legend class="field-label">
+         Are you currently subject to a non-compete
+                agreement or clause?
+        </legend>
+        <div class="radio-group">
+         <label class="radio-option">
+          <input name="has_non_compete" required="" type="radio" value="yes"/>
+          <span>
+           Yes
+          </span>
+         </label>
+         <label class="radio-option">
+          <input name="has_non_compete" required="" type="radio" value="no"/>
+          <span>
+           No
+          </span>
+         </label>
+        </div>
+       </fieldset>
+       <!-- CONDITIONAL NON-COMPETE EXPLANATION -->
+       <div class="field hidden" id="nonCompeteExplanationField">
+        <label class="field-label" for="nonCompeteExplanation">
+         Please explain your non-compete restrictions
+        </label>
+        <textarea class="field-input field-textarea" data-word-limit="100" disabled="" id="nonCompeteExplanation" name="non_compete_explanation" placeholder="Briefly describe any relevant industry, location, duration, or employment restrictions..." rows="4"></textarea>
+        <div class="textarea-footer">
+         <p class="field-help">
+          Only include information you are permitted to disclose.
+         </p>
+         <span class="word-counter" id="nonCompeteExplanationCounter">
+          0 / 100 words
+         </span>
+        </div>
+       </div>
+       <div class="form-divider">
+       </div>
+       <!-- ADDITIONAL SECURITY INFORMATION -->
+       <div class="form-section-heading">
+        <h2>
+         Additional Security Information
+        </h2>
+        <p>
+         Share any additional employment eligibility,
+                security, or contractual information that
+                was not covered above.
+        </p>
+       </div>
+       <div class="field">
+        <label class="field-label" for="extraSecurityInformation">
+         Extra Security Information About Yourself
+         <span class="optional-label">
+          (Optional)
+         </span>
+        </label>
+        <textarea class="field-input field-textarea" data-word-limit="100" id="extraSecurityInformation" name="extra_security_information" placeholder="Enter any additional information that may be relevant to your employment eligibility or security qualifications..." rows="5"></textarea>
+        <div class="textarea-footer">
+         <p class="field-help">
+          Maximum 100 words.
+         </p>
+         <span class="word-counter" id="extraSecurityInformationCounter">
+          0 / 100 words
+         </span>
+        </div>
+        <p class="security-privacy-note">
+         Do not include Social Security numbers, passwords,
+                classified information, or confidential employer information.
+        </p>
+       </div>
+       <div class="form-divider">
+       </div>
+       <!-- REQUIRED QUESTIONS NOTICE -->
+       <p class="optional-notice">
+        All displayed questions are required unless marked optional.
+              Please answer each question before continuing.
+       </p>
+       <!-- SUBMIT BUTTON -->
+       <!-- TRUST INDICATORS -->
+       <p class="settings-error" hidden="" role="alert">
+       </p>
+       <div class="form-actions">
+        <button class="btn btn-outline" data-cancel="security" type="button">
+         Cancel
+        </button>
+        <button class="btn btn-primary" disabled="" type="submit">
+         Save Changes
+        </button>
+       </div>
+      </form>
+     </div>
+    </section>
+   </section>
+   <section aria-labelledby="planHeading" class="settings-card plan-card">
+    <div class="plan-heading">
+     <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+      <path d="m2 5 5 5 5-8 5 8 5-5-3 15H5z">
+      </path>
+     </svg>
+     <div>
+      <h2 id="planHeading">
+       Manage Your Plan
+      </h2>
+      <p>
+       Choose the plan that fits your application goals.
+      </p>
+     </div>
+    </div>
+    <div class="free-plan current-plan">
+     <span class="plan-badge">
+      Current Plan
+     </span>
+     <h3>
+      Free
+     </h3>
+     <p>
+      2 one-time free job applications
+     </p>
+     <strong>
+      $0.00
+     </strong>
+    </div>
+    <div class="plan-grid">
+     <article class="plan-option">
+      <h3>
+       Starter
+      </h3>
+      <p>
+       25 job applications per week.
+      </p>
+      <p class="plan-price">
+       <strong>
+        $19.99
+       </strong>
+       / week
+      </p>
+     </article>
+     <article class="plan-option">
+      <h3>
+       Pro
+      </h3>
+      <p>
+       60 job applications per week.
+      </p>
+      <p class="plan-price">
+       <strong>
+        $49.99
+       </strong>
+       / week
+      </p>
+     </article>
+     <article class="plan-option">
+      <h3>
+       Elite
+      </h3>
+      <p>
+       100 job applications per week.
+      </p>
+      <p class="plan-price">
+       <strong>
+        $59.99
+       </strong>
+       / week
+      </p>
+     </article>
+    </div>
+    <button class="btn btn-outline cancel-subscription" disabled="" type="button">
+     Cancel Subscription
+    </button>
+    <p class="billing-note">
+     Subscription management coming soon.
+    </p>
+    <div class="contact-support">
+     <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
+      <rect height="16" rx="2" width="20" x="2" y="4">
+      </rect>
+      <path d="m3 6 9 7 9-7">
+      </path>
+     </svg>
+     <a href="mailto:contact@applyjo.com">
+      contact@applyjo.com
+     </a>
+     <span>
+      for any questions.
+     </span>
+    </div>
+    <div class="logout-section">
+     <button class="btn logout-button" id="logoutButton" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+       <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M14 8l4 4-4 4M8 12h13"/>
+      </svg>
+      <span id="logoutLabel">Log Out</span>
+     </button>
+    </div>
+   </section>
+  </main>
+  <nav class="bottom-nav" aria-label="Dashboard navigation">
+  <div class="nav-inner">
+    <a href="apply.html">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z" /><path d="M9 20v-6h6v6" /></svg>
+      Apply
+    </a>
+    <a href="emails.html">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m3 6 9 7 9-7" /></svg>
+      Emails
+    </a>
+    <a href="applications.html">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg>
+      Applications
+    </a>
+    <a href="settings.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 2 4 0 1 3 3 1 3-1 2 4-2 3 0 2 2 2-2 4-3-1-3 1-1 2h-4l-1-2-3-1-3 1-2-4 2-2v-2L1 9l2-4 3 1 3-1z" /><circle cx="12" cy="12" r="3" /></svg>
+      Settings
+    </a>
+  </div>
+</nav>
+  <div aria-live="polite" hidden="" id="settingsToast" role="status">
+  </div>
+ </body>
+</html>
