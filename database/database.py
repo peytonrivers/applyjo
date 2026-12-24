@@ -774,6 +774,278 @@ class ApplicationAttemptResults(Base):
         nullable=False,
         server_default=func.now()
     )
+
+class CheckoutCreationAttempts(Base):
+
+    __tablename__ = "checkout_creation_attempts"
+
+    attempt_id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()")
+    )
+
+    user_id = Column(
+        String,
+        ForeignKey("users.user_id"),
+        nullable=False
+    )
+
+    plan_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("subscription_plans.plan_id"),
+        nullable=False
+    )
+
+    livemode = Column(
+        Boolean,
+        nullable=False
+    )
+
+    request_params = Column(
+        JSONB,
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "livemode",
+            name="checkout_creation_attempts_user_mode_key"
+        ),
+    )
+
+class CheckoutSessions(Base):
+
+    __tablename__ = "checkout_sessions"
+
+    # ── Checkout Identification ───────────────────
+
+    checkout_id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()")
+    )
+
+    stripe_session_id = Column(
+        Text,
+        nullable=False,
+        unique=True
+    )
+
+    # ── User and Subscription Plan ────────────────
+
+    user_id = Column(
+        String,
+        ForeignKey("users.user_id"),
+        nullable=False
+    )
+
+    plan_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("subscription_plans.plan_id"),
+        nullable=False
+    )
+
+    # ── Checkout Status ───────────────────────────
+
+    status = Column(
+        Text,
+        nullable=False,
+        server_default="open"
+    )
+
+    payment_status = Column(
+        Text,
+        nullable=False,
+        server_default="unpaid"
+    )
+
+    # ── Stripe Environment ────────────────────────
+
+    livemode = Column(
+        Boolean,
+        nullable=False
+    )
+
+    # ── Checkout Timestamps ────────────────────────
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+
+    completed_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now()
+    )
+
+    # ── Database Constraints and Indexes ──────────
+
+    __table_args__ = (
+
+        CheckConstraint(
+            "status IN ('open', 'complete', 'expired')",
+            name="checkout_sessions_status_check"
+        ),
+
+        CheckConstraint(
+            """
+            payment_status IN (
+                'unpaid',
+                'paid',
+                'no_payment_required'
+            )
+            """,
+            name="checkout_sessions_payment_status_check"
+        ),
+
+        CheckConstraint(
+            "expires_at > created_at",
+            name="checkout_sessions_expiration_check"
+        ),
+
+        Index(
+            "idx_checkout_sessions_user_id",
+            "user_id"
+        ),
+
+        Index(
+            "idx_checkout_sessions_plan_id",
+            "plan_id"
+        ),
+
+        Index(
+            "idx_checkout_sessions_analytics",
+            "livemode",
+            "created_at",
+            "status"
+        ),
+
+        Index(
+            "idx_checkout_sessions_single_open",
+            "user_id",
+            "livemode",
+            unique=True,
+            postgresql_where=text("status = 'open'")
+        ),
+    )
+
+
+class StripeWebhookEvents(Base):
+
+    __tablename__ = "stripe_webhook_events"
+
+    # ── Stripe Event Identification ────────────────
+
+    stripe_event_id = Column(
+        Text,
+        primary_key=True,
+        nullable=False
+    )
+
+    event_type = Column(
+        Text,
+        nullable=False
+    )
+
+    stripe_object_id = Column(
+        Text,
+        nullable=False
+    )
+
+    # ── Stripe Environment ─────────────────────────
+
+    livemode = Column(
+        Boolean,
+        nullable=False
+    )
+
+    api_version = Column(
+        Text,
+        nullable=True
+    )
+
+    # ── Event Timestamps ───────────────────────────
+
+    event_created_at = Column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+
+    received_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    processed_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    # ── Processing Information ────────────────────
+
+    status = Column(
+        Text,
+        nullable=False,
+        server_default="pending"
+    )
+
+    attempt_count = Column(
+        Integer,
+        nullable=False,
+        server_default="0"
+    )
+
+    last_error = Column(
+        Text,
+        nullable=True
+    )
+
+    # ── Database Constraints and Indexes ────────────
+
+    __table_args__ = (
+
+        CheckConstraint(
+            "status IN "
+            "('pending', 'processed', 'failed', 'ignored')",
+            name="stripe_webhook_events_status_check"
+        ),
+
+        CheckConstraint(
+            "attempt_count >= 0",
+            name="stripe_webhook_events_attempt_count_check"
+        ),
+
+        Index(
+            "idx_stripe_webhook_events_pending",
+            received_at,
+            postgresql_where=status.in_(
+                ["pending", "failed"]
+            )
+        ),
+
+    )
     
 def init_db():
     Base.metadata.create_all(bind=engine)

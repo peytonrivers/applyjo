@@ -20,7 +20,7 @@
       <img class="brand-icon" src="applyjo-logo.svg" alt="" width="44" height="44" />
       <span>Apply<span class="brand-blue">Jo</span></span>
     </a>
-    <a id="settingsProfileLink" class="profile profile-link" href="settings.html" aria-label="Open account settings" hidden>
+    <a class="profile profile-link" href="settings.html" aria-label="Open account settings">
       <span id="initials" class="avatar">AJ</span>
       <span aria-hidden="true">⌄</span>
     </a>
@@ -35,14 +35,13 @@
      Manage your account, subscription, and support.
     </p>
    </section>
-   <!-- Settings loading screen -->
-   <section id="settingsLoading" class="settings-card settings-loading" aria-live="polite">
-    <div id="settingsSpinner" class="settings-spinner" aria-hidden="true"></div>
-    <h2 id="settingsLoadingTitle">Loading settings...</h2>
-    <p id="settingsStatus" role="status">Preparing your account details, subscription, and preferences.</p>
-    <button id="retryProfile" type="button" hidden>Try again</button>
-   </section>
-   <section id="settingsAccountCard" aria-label="Account profile" class="settings-card account-card" hidden>
+   <p id="settingsStatus" role="status">
+    Loading your profile…
+   </p>
+   <button hidden="" id="retryProfile" type="button">
+    Try again
+   </button>
+   <section aria-label="Account profile" class="settings-card account-card">
     <div class="account-summary">
      <span class="avatar profile-avatar" id="profileInitials">
       AJ
@@ -1561,7 +1560,7 @@
      </div>
     </section>
    </section>
-   <section id="settingsPlanCard" aria-labelledby="planHeading" class="settings-card plan-card" hidden>
+   <section aria-labelledby="planHeading" class="settings-card plan-card">
     <div class="plan-heading">
      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24">
       <path d="m2 5 5 5 5-8 5 8 5-5-3 15H5z">

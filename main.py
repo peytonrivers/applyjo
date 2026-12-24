@@ -9,13 +9,15 @@ from fastapi import (
     UploadFile,
     Query
 )
-from fastapi.middleware.cors import CORSMiddleware
 
+from fastapi.middleware.cors import CORSMiddleware
 from jose import JWTError, jwt
-from auth import router as auth_router
+
+from checkout import router as checkout_router
 
 from auth import (
     router as auth_router,
+    get_current_user_id,
     get_signup_user_id,
     create_user_session,
     invalidate_signup_tokens,
@@ -37,6 +39,7 @@ from database.database import (
     UserApplicationAllowances,
     get_db
 )
+
 from database.storage import supabase
 
 from pydantic import BaseModel, Field, model_validator
@@ -55,6 +58,7 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 from pathlib import Path
+
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
 
@@ -107,6 +111,8 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+
+app.include_router(checkout_router)
 
 # ── Industry and Niche Catalog ──────────────────
 
@@ -180,23 +186,6 @@ with INDUSTRY_NICHES_PATH.open("r", encoding="utf-8") as file:
     INDUSTRY_NICHES = json.load(file)
 
 DEFAULT_INDUSTRY = "Business & Professional Services"
-
-def get_current_user_id(
-    request: Request,
-    db: Session = Depends(get_db)
-) -> str:
-
-    # ── Validate Access Token ────────────────────
-
-    user_session = validate_access_token(
-        request=request,
-        db=db
-    )
-
-    # ── Return Authenticated User ID ─────────────
-
-    return str(user_session.user_id)
-
 
 @app.get("/")
 def root():
@@ -4832,3 +4821,4 @@ def get_applications(
             status_code=500,
             detail="Unable to retrieve applications."
         )
+

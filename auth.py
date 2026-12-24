@@ -63,6 +63,68 @@ SIGNUP_TOKEN_EXPIRE_MINUTES = 60
 GOOGLE_STATE_COOKIE_NAME = "applyjo_google_state"
 GOOGLE_STATE_EXPIRE_MINUTES = 10
 
+def get_current_user_id(
+    request: Request,
+    db: Session = Depends(get_db)
+) -> str:
+
+    # ── Validate Access Token ────────────────────
+
+    user_session = validate_access_token(
+        request=request,
+        db=db
+    )
+
+    # ── Return Authenticated User ID ─────────────
+
+    return str(user_session.user_id)
+
+# ══════════════════════════════════════════════════
+# CHECKOUT AUTHENTICATION
+# ══════════════════════════════════════════════════
+
+def get_checkout_user_id(
+    request: Request,
+    db: Session = Depends(get_db)
+) -> str:
+
+    # ── Retrieve Authentication Cookies ───────────
+
+    access_token = request.cookies.get(
+        ACCESS_COOKIE_NAME
+    )
+
+    signup_token = request.cookies.get(
+        SIGNUP_COOKIE_NAME
+    )
+
+    # ── Validate Registered User ─────────────────
+
+    if access_token:
+
+        user_session = validate_access_token(
+            request=request,
+            db=db
+        )
+
+        return str(user_session.user_id)
+
+    # ── Validate Incomplete Registration ─────────
+
+    if signup_token:
+
+        return get_signup_user_id(
+            request=request,
+            db=db
+        )
+
+    # ── Authentication Required ──────────────────
+
+    raise HTTPException(
+        status_code=401,
+        detail="Checkout authentication required"
+    )
+
 # ══════════════════════════════════════════════════
 # TOKEN GENERATION
 # ══════════════════════════════════════════════════
@@ -585,53 +647,114 @@ def create_refresh_token(data: dict):
     return jwt.encode(to_encode, REFRESH_SECRET_KEY, algorithm=ALGORITHM)
 
 
+
+# ══════════════════════════════════════════════════
+# GOOGLE AUTHENTICATION
+# ══════════════════════════════════════════════════
+
 @router.get("/auth/google")
-def login_page():
+def login_page(
+
+    plan_id: uuid.UUID | None = None
+
+):
 
     # ── Generate OAuth State ─────────────────────
 
-    state = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+
+    state_payload = {
+
+        "type": "google_oauth_state",
+
+        "nonce": secrets.token_urlsafe(32),
+
+        "plan_id": str(plan_id) if plan_id else None,
+
+        "iat": now,
+
+        "exp": now + timedelta(
+            minutes=GOOGLE_STATE_EXPIRE_MINUTES
+        )
+
+    }
+
+    state = jwt.encode(
+
+        state_payload,
+
+        ACCESS_SECRET_KEY,
+
+        algorithm=ALGORITHM
+
+    )
 
     # ── Google OAuth Parameters ──────────────────
 
     query_params = {
+
         "client_id": GOOGLE_CLIENT_ID,
+
         "redirect_uri": REDIRECT_URI,
+
         "response_type": "code",
+
         "scope": (
+
             "openid "
+
             "https://www.googleapis.com/auth/userinfo.email "
+
             "https://www.googleapis.com/auth/userinfo.profile"
+
         ),
+
         "prompt": "consent",
+
         "state": state
+
     }
 
     url = (
+
         "https://accounts.google.com/o/oauth2/v2/auth"
+
         f"?{urlencode(query_params)}"
+
     )
 
     response = RedirectResponse(
+
         url=url,
+
         status_code=302
+
     )
 
     # ── Store Temporary OAuth State ──────────────
 
     response.set_cookie(
+
         key=GOOGLE_STATE_COOKIE_NAME,
+
         value=state,
+
         httponly=True,
+
         secure=True,
+
         samesite="lax",
+
         max_age=GOOGLE_STATE_EXPIRE_MINUTES * 60,
+
         path="/api/auth/google/callback"
+
     )
 
     response.headers["Cache-Control"] = "no-store"
 
     return response
+
 
 
 @router.get("/auth/google/callback")
@@ -664,7 +787,8 @@ async def retrieve_information(
 
         return response
 
-    # ── Validate OAuth State ─────────────────────
+
+    # ── Validate OAuth State Cookie ───────────────
 
     stored_state = request.cookies.get(
         GOOGLE_STATE_COOKIE_NAME
@@ -683,6 +807,53 @@ async def retrieve_information(
         return authentication_error()
 
     try:
+
+        # ══════════════════════════════════════════
+        # VALIDATE SIGNED OAUTH STATE
+        # ══════════════════════════════════════════
+
+        state_payload = jwt.decode(
+            state,
+            ACCESS_SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={
+                "require_exp": True,
+                "require_iat": True
+            }
+        )
+
+        if (
+            state_payload.get("type")
+            != "google_oauth_state"
+        ):
+            return authentication_error()
+
+
+        # ── Retrieve Selected Subscription ────────
+
+        selected_plan_id = state_payload.get(
+            "plan_id"
+        )
+
+        checkout_url = None
+
+        if selected_plan_id is not None:
+
+            selected_plan_id = str(
+                uuid.UUID(selected_plan_id)
+            )
+
+            checkout_url = (
+                f"{FRONTEND_URL}/checkout.html?"
+                + urlencode({
+                    "plan_id": selected_plan_id
+                })
+            )
+
+
+        # ══════════════════════════════════════════
+        # GOOGLE AUTHORIZATION
+        # ══════════════════════════════════════════
 
         # ── Exchange Google Authorization Code ───
 
@@ -717,6 +888,7 @@ async def retrieve_information(
             if not google_access_token:
                 return authentication_error()
 
+
             # ── Retrieve Google User Information ─
 
             userinfo_url = (
@@ -738,7 +910,9 @@ async def retrieve_information(
             google_user = information.json()
 
             google_sub = google_user.get("sub")
+
             email = google_user.get("email")
+
             picture = google_user.get("picture")
 
             email_verified = google_user.get(
@@ -752,11 +926,17 @@ async def retrieve_information(
             ):
                 return authentication_error()
 
+
+        # ══════════════════════════════════════════
+        # APPLYJO USER MANAGEMENT
+        # ══════════════════════════════════════════
+
         # ── Retrieve Existing ApplyJo User ────────
 
         user = db.query(Users).filter(
             Users.google_sub == google_sub
         ).with_for_update().first()
+
 
         # ── Create New User ───────────────────────
 
@@ -772,14 +952,17 @@ async def retrieve_information(
             db.add(user)
             db.flush()
 
+
         # ── Update Existing User ─────────────────
 
         else:
 
             user.email = email
+
             user.profile_photo_url = picture
 
         user_id = str(user.user_id)
+
 
         # ══════════════════════════════════════════
         # COMPLETED REGISTRATION
@@ -795,6 +978,7 @@ async def retrieve_information(
                 db=db
             )
 
+
             # ── Invalidate Remaining Signup Tokens
 
             invalidate_signup_tokens(
@@ -802,12 +986,19 @@ async def retrieve_information(
                 db=db
             )
 
-            # ── Redirect to Apply Dashboard ───────
+
+            # ── Determine Redirect Destination ───
+
+            redirect_url = (
+                checkout_url
+                or f"{FRONTEND_URL}/apply.html"
+            )
 
             response = RedirectResponse(
-                url=f"{FRONTEND_URL}/apply.html",
+                url=redirect_url,
                 status_code=302
             )
+
 
             # ── Issue Access Cookie ───────────────
 
@@ -821,6 +1012,7 @@ async def retrieve_information(
                 ]
             )
 
+
             # ── Issue Refresh Cookie ──────────────
 
             set_refresh_cookie(
@@ -833,11 +1025,13 @@ async def retrieve_information(
                 ]
             )
 
+
             # ── Remove Signup Cookie ──────────────
 
             clear_signup_cookie(
                 response=response
             )
+
 
         # ══════════════════════════════════════════
         # INCOMPLETE REGISTRATION
@@ -852,18 +1046,26 @@ async def retrieve_information(
                 db=db
             )
 
-            # ── Redirect to Signup ────────────────
+
+            # ── Determine Redirect Destination ───
+
+            redirect_url = (
+                checkout_url
+                or f"{FRONTEND_URL}/signup.html"
+            )
 
             response = RedirectResponse(
-                url=f"{FRONTEND_URL}/signup.html",
+                url=redirect_url,
                 status_code=302
             )
+
 
             # ── Remove Existing Production Cookies
 
             clear_authentication_cookies(
                 response=response
             )
+
 
             # ── Issue Signup Cookie ───────────────
 
@@ -877,6 +1079,11 @@ async def retrieve_information(
                 ]
             )
 
+
+        # ══════════════════════════════════════════
+        # FINAL AUTHENTICATION CLEANUP
+        # ══════════════════════════════════════════
+
         # ── Remove Temporary OAuth State Cookie ──
 
         response.delete_cookie(
@@ -886,6 +1093,7 @@ async def retrieve_information(
             secure=True,
             samesite="lax"
         )
+
 
         # ── Remove Legacy Authentication Cookies ─
 
@@ -907,9 +1115,11 @@ async def retrieve_information(
             samesite="none"
         )
 
+
         # ── Prevent Response Caching ──────────────
 
         response.headers["Cache-Control"] = "no-store"
+
 
         # ── Commit All Database Changes ──────────
 
@@ -927,6 +1137,7 @@ async def retrieve_information(
         )
 
         return authentication_error()
+
 
 @router.post("/auth/refresh")
 def refresh_tokens(

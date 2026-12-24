@@ -1287,169 +1287,57 @@
       : response.json();
   }
 
+  /* ============================================================
+     LOAD USER PROFILE
+     ============================================================ */
 
-    /* ============================================================
-    LOAD USER PROFILE
-    ============================================================ */
+  async function load() {
+    $("settingsStatus").textContent =
+      "Loading your profile...";
 
-    let profileLoading = false;
+    visible($("retryProfile"), false);
 
-    async function load() {
+    document.querySelectorAll(
+      '.settings-toggle, #editProfile, .settings-form button[type="submit"]'
+    ).forEach((element) => {
+      element.disabled = true;
+    });
 
-        if (profileLoading) return;
+    try {
+      const result = await request(
+        "/settings/profile"
+      );
 
-        profileLoading = true;
+      profile = result.profile || result;
 
+      renderHeader();
 
-        /* ========================================================
-        DISPLAY LOADING SCREEN
-        ======================================================== */
+      forms.forEach(populate);
 
-        visible($("settingsLoading"), true);
+      document.querySelectorAll(
+        '.settings-toggle, #editProfile, .settings-form button[type="submit"]'
+      ).forEach((element) => {
+        element.disabled = false;
+      });
 
-        visible($("settingsSpinner"), true);
+      $("settingsStatus").textContent = "";
 
-        visible($("settingsAccountCard"), false);
+      dirty = false;
 
-        visible($("settingsPlanCard"), false);
+    } catch (error) {
+      profile = null;
 
-        visible($("settingsProfileLink"), false);
+      $("settingsStatus").textContent =
+        error.message;
 
-        visible($("retryProfile"), false);
+      visible($("retryProfile"), true);
 
-
-        $("settingsLoadingTitle").textContent =
-            "Loading settings...";
-
-
-        $("settingsStatus").textContent =
-            "Preparing your account details, subscription, and preferences.";
-
-
-        /* ========================================================
-        DISABLE SETTINGS CONTROLS
-        ======================================================== */
-
-        document.querySelectorAll(
-            '.settings-toggle, #editProfile, .settings-form button[type="submit"]'
-        ).forEach((element) => {
-
-            element.disabled = true;
-
-        });
-
-
-        try {
-
-            /* ====================================================
-            RETRIEVE AUTHENTICATED USER PROFILE
-            ==================================================== */
-
-            const result = await request(
-                "/settings/profile"
-            );
-
-
-            /* ====================================================
-            STORE USER PROFILE
-            ==================================================== */
-
-            profile = result.profile || result;
-
-
-            /* ====================================================
-            RENDER USER INFORMATION
-            ==================================================== */
-
-            renderHeader();
-
-
-            /* ====================================================
-            POPULATE SETTINGS FORMS
-            ==================================================== */
-
-            forms.forEach(populate);
-
-
-            /* ====================================================
-            ENABLE SETTINGS CONTROLS
-            ==================================================== */
-
-            document.querySelectorAll(
-                '.settings-toggle, #editProfile, .settings-form button[type="submit"]'
-            ).forEach((element) => {
-
-                element.disabled = false;
-
-            });
-
-
-            dirty = false;
-
-
-            /* ====================================================
-            DISPLAY SETTINGS PAGE
-            ==================================================== */
-
-            $("settingsStatus").textContent = "";
-
-            visible($("settingsLoading"), false);
-
-            visible($("settingsAccountCard"), true);
-
-            visible($("settingsPlanCard"), true);
-
-            visible($("settingsProfileLink"), true);
-
-
-        } catch (error) {
-
-            profile = null;
-
-
-            /* ====================================================
-            KEEP SETTINGS CONTENT HIDDEN
-            ==================================================== */
-
-            visible($("settingsAccountCard"), false);
-
-            visible($("settingsPlanCard"), false);
-
-            visible($("settingsProfileLink"), false);
-
-            visible($("settingsSpinner"), false);
-
-
-            /* ====================================================
-            DISPLAY ERROR MESSAGE
-            ==================================================== */
-
-            $("settingsLoadingTitle").textContent =
-                "Unable to load settings";
-
-
-            $("settingsStatus").textContent =
-                error.message ||
-                "Unable to retrieve your account information.";
-
-
-            visible($("retryProfile"), true);
-
-
-            console.error(
-                "Unable to load profile:",
-                error
-            );
-
-
-        } finally {
-
-            profileLoading = false;
-
-        }
-
+      console.error(
+        "Unable to load profile:",
+        error
+      );
     }
-
+  }
 
   /* ============================================================
      CLOSE SETTINGS SECTION
