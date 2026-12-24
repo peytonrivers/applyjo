@@ -214,3 +214,28 @@ input[type=radio],input[type=checkbox] { accent-color:var(--active); width:18px;
 .logout-button:not(:disabled):hover { background: #d0e3ff; }
 .logout-button:not(:disabled):active { background: #c3dcff; }
 .logout-button svg { width: 23px; height: 23px; }
+
+
+/* Settings loading and error states */
+.settings-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 330px;
+  padding: 44px 24px;
+  text-align: center;
+  background: #fff;
+  border: 1px solid rgba(255,255,255,.9);
+  border-radius: 20px;
+  box-shadow: 0 5px 16px #308ae426, 0 2px 4px #308ae414;
+  margin-bottom: 18px;
+}
+.settings-loading h2 { margin: 8px 0 0; font-size: clamp(1.35rem, 3vw, 1.65rem); font-weight: 700; letter-spacing: -.035em; }
+.settings-loading #settingsStatus { margin: 0; font-size: .95rem; line-height: 1.5; color: var(--muted); }
+.settings-loading #retryProfile { margin: 8px 0 0; padding: 10px 20px; }
+.settings-spinner { width: 64px; height: 64px; border: 8px solid #dbeaff; border-top-color: var(--active); border-radius: 50%; animation: settings-spin .85s linear infinite; }
+@keyframes settings-spin { to { transform: rotate(360deg); } }
+@media (max-width: 600px) { .settings-loading { min-height: 300px; padding: 32px 16px; } .settings-spinner { width: 52px; height: 52px; border-width: 6px; } }
+@media (prefers-reduced-motion: reduce) { .settings-spinner { animation: none; } }

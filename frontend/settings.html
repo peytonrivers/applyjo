@@ -20,8 +20,8 @@
       <img class="brand-icon" src="applyjo-logo.svg" alt="" width="44" height="44" />
       <span>Apply<span class="brand-blue">Jo</span></span>
     </a>
-    <a class="profile profile-link" href="settings.html" aria-label="Open account settings">
-      <span id="initials" class="avatar">AJ</span>
+    <a id="settingsProfileLink" class="profile profile-link" hidden href="settings.html" aria-label="Open account settings">
+      <span id="initials" class="avatar"></span>
       <span aria-hidden="true">⌄</span>
     </a>
   </div>
@@ -35,20 +35,20 @@
      Manage your account, subscription, and support.
     </p>
    </section>
-   <p id="settingsStatus" role="status">
-    Loading your profile…
-   </p>
-   <button hidden="" id="retryProfile" type="button">
-    Try again
-   </button>
+   <div id="settingsLoading" class="settings-loading" role="status" aria-live="polite">
+    <div id="settingsSpinner" class="settings-spinner" aria-hidden="true"></div>
+    <h2 id="settingsLoadingTitle">Loading settings...</h2>
+    <p id="settingsStatus">Preparing your account details, subscription, and preferences.</p>
+    <button hidden id="retryProfile" class="btn btn-outline" type="button">Try again</button>
+   </div>
+   <div id="settingsContent" hidden inert aria-busy="true"></div>
+   <template id="settingsTemplate">
    <section aria-label="Account profile" class="settings-card account-card">
     <div class="account-summary">
      <span class="avatar profile-avatar" id="profileInitials">
-      AJ
      </span>
      <div class="account-copy">
       <h2 id="profileName">
-       Loading…
       </h2>
       <p id="profileEmail">
       </p>
@@ -1575,64 +1575,9 @@
       </p>
      </div>
     </div>
-    <div class="free-plan current-plan">
-     <span class="plan-badge">
-      Current Plan
-     </span>
-     <h3>
-      Free
-     </h3>
-     <p>
-      2 one-time free job applications
-     </p>
-     <strong>
-      $0.00
-     </strong>
-    </div>
-    <div class="plan-grid">
-     <article class="plan-option">
-      <h3>
-       Starter
-      </h3>
-      <p>
-       25 job applications per week.
-      </p>
-      <p class="plan-price">
-       <strong>
-        $19.99
-       </strong>
-       / week
-      </p>
-     </article>
-     <article class="plan-option">
-      <h3>
-       Pro
-      </h3>
-      <p>
-       60 job applications per week.
-      </p>
-      <p class="plan-price">
-       <strong>
-        $49.99
-       </strong>
-       / week
-      </p>
-     </article>
-     <article class="plan-option">
-      <h3>
-       Elite
-      </h3>
-      <p>
-       100 job applications per week.
-      </p>
-      <p class="plan-price">
-       <strong>
-        $59.99
-       </strong>
-       / week
-      </p>
-     </article>
-    </div>
+    <p id="subscriptionStatus" class="billing-note">Current subscription information is not available yet.</p>
+    <div id="settingsPlanGrid" class="plan-grid" aria-label="Available subscription plans"></div>
+    <p id="planCatalogStatus" class="billing-note" role="status"></p>
     <button class="btn btn-outline cancel-subscription" disabled="" type="button">
      Cancel Subscription
     </button>
@@ -1662,6 +1607,8 @@
      </button>
     </div>
    </section>
+   </template>
+   <noscript>JavaScript is required to view your settings.</noscript>
   </main>
   <nav class="bottom-nav" aria-label="Dashboard navigation">
   <div class="nav-inner">
