@@ -141,14 +141,7 @@ body {
   gap: 10px;
 }
 
-.brand {
-  font-weight: 600;
-  font-size: 1.15rem;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  cursor: pointer;
-  color: black;
-}
+
 
 /* REGISTER */
 
@@ -1207,4 +1200,28 @@ select.field-input option {
     padding: 30px 16px 24px;
   }
 
+}
+
+.brand {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.brand-blue {
+  color: #0869ed;
+}
+
+.footer-brand .brand {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.footer-brand .brand-blue {
+  display: inline;
+  margin: 0;
+  padding: 0;
 }
