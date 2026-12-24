@@ -1520,7 +1520,7 @@ img {
    ============================================================ */
 
 .job-levels {
-  padding: 48px 0 36px;
+  padding: 48px 0 104px;
 }
 
 /* SECTION HEADING */
@@ -1604,7 +1604,7 @@ img {
 @media (max-width: 720px) {
 
   .job-levels {
-    padding: 40px 0 30px;
+    padding: 40px 0 80px;
   }
 
   .job-levels-title {
