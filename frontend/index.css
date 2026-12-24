@@ -298,41 +298,13 @@ img {
   .marquee-track { animation: none; }
 }
 
-
-/* ============================================================
-   STATS
-   ============================================================ */
-.stats { padding: 34px 0 26px; }
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
-  align-items: center;
-  text-align: center;
-}
-
-.stat { padding: 18px 10px; }
-
-.stat-value {
-  font-weight: 700;
-  color: var(--blue);
-  letter-spacing: -0.02em;
-  font-size: clamp(2.2rem, 5vw, 3.4rem);
-  line-height: 1;
-  margin-bottom: 8px;
-}
-
-.stat-label {
-  color: var(--muted);
-  font-weight: 500;
-}
-
-
 /* ============================================================
    HOW IT WORKS
    ============================================================ */
-.how { padding: 56px 0 76px; }
+
+.how {
+  padding: 56px 0 76px;
+}
 
 .section-title {
   margin: 0 0 34px;
@@ -342,35 +314,102 @@ img {
   font-size: clamp(1.8rem, 4.2vw, 3rem);
 }
 
-.section-accent { color: var(--blue); }
+.section-accent {
+  color: var(--blue);
+}
+
+/* THREE STEP GRID */
 
 .how-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 32px;
+  gap: 48px;
   text-align: center;
 }
 
-.how-card { padding: 10px 8px 0; }
+.how-card {
+  position: relative;
+  padding: 10px 8px 0;
+}
 
-.step-pill {
-  width: 66px;
-  height: 66px;
-  border-radius: 999px;
-  margin: 0 auto 16px;
+/* STEP ICON CIRCLE */
+
+.how-step-icon {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 20px;
+
   display: grid;
   place-items: center;
-  font-weight: 700;
-  background: var(--blue);
-  color: #fff;
-  box-shadow: 0 14px 26px rgba(10, 102, 194, 0.20);
-  transition: transform 160ms ease, box-shadow 160ms ease;
+
+  border-radius: 50%;
+
+  background: linear-gradient(
+    135deg,
+    rgba(48, 138, 228, 0.08),
+    rgba(48, 138, 228, 0.20)
+  );
+
+  color: var(--blue-2);
+
+  transition: transform 180ms ease;
 }
 
-.how-card:hover .step-pill {
-  transform: translateY(-2px);
-  box-shadow: 0 18px 32px rgba(10, 102, 194, 0.24);
+.how-step-icon svg {
+  width: 42px;
+  height: 42px;
 }
+
+/* NUMBERED BADGE */
+
+.how-step-number {
+  position: absolute;
+  top: -3px;
+  left: -8px;
+
+  width: 30px;
+  height: 30px;
+
+  display: grid;
+  place-items: center;
+
+  border-radius: 50%;
+  background: var(--blue);
+  color: #ffffff;
+
+  font-size: 0.85rem;
+  font-weight: 700;
+
+  box-shadow: 0 5px 12px rgba(10, 102, 194, 0.15);
+}
+
+/* CONNECTING ARROWS */
+
+.how-card:not(:last-child)::after {
+  content: "";
+
+  position: absolute;
+  top: 38px;
+  left: calc(100% + 8px);
+
+  width: 32px;
+  height: 24px;
+
+  background-color: var(--blue);
+
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h16M13 5l7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h16M13 5l7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* HOVER EFFECT */
+
+.how-card:hover .how-step-icon {
+  transform: translateY(-3px);
+}
+
+/* STEP TEXT */
 
 .how-title {
   margin: 0 0 10px;
@@ -385,6 +424,49 @@ img {
   color: var(--muted);
   line-height: 1.55;
 }
+
+/* RESPONSIVE STEP ICONS */
+
+@media (max-width: 860px) {
+
+  .how-card:not(:last-child)::after {
+    display: none;
+  }
+
+}
+
+@media (max-width: 720px) {
+
+  .how-step-icon {
+    width: 76px;
+    height: 76px;
+    margin-bottom: 16px;
+  }
+
+  .how-step-icon svg {
+    width: 38px;
+    height: 38px;
+  }
+
+  .how-step-number {
+    width: 27px;
+    height: 27px;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .how-step-icon {
+    transition: none;
+  }
+
+  .how-card:hover .how-step-icon {
+    transform: none;
+  }
+
+}
+
 
 
 /* ============================================================
@@ -1429,5 +1511,134 @@ img {
     .industry-content {
         min-width: 0;
     }
+
+}
+
+
+/* ============================================================
+   JOBS AT EVERY LEVEL
+   ============================================================ */
+
+.job-levels {
+  padding: 48px 0 36px;
+}
+
+/* SECTION HEADING */
+
+.job-levels-title {
+  margin: 0 0 10px;
+}
+
+.job-levels-subtitle {
+  margin: 0 auto 28px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+/* FOUR COLUMN GRID */
+
+.job-levels-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* JOB LEVEL PILLS */
+
+.job-level-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+
+  min-height: 58px;
+  padding: 14px 18px;
+
+  background: rgba(255, 255, 255, 0.88);
+
+  border: 1px solid rgba(48, 138, 228, 0.12);
+  border-radius: 999px;
+
+  box-shadow: 0 6px 16px rgba(10, 102, 194, 0.08);
+
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* BLUE OUTLINE ICONS */
+
+.job-level-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  color: var(--blue-2);
+}
+
+/* SCROLL REVEAL — FOURTH ITEM */
+
+.job-levels-grid[data-reveal-group] > :nth-child(4) {
+  transition-delay: 240ms;
+}
+
+/* ============================================================
+   JOB LEVELS — TABLET
+   ============================================================ */
+
+@media (max-width: 860px) {
+
+  .job-levels-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+}
+
+/* ============================================================
+   JOB LEVELS — MOBILE
+   ============================================================ */
+
+@media (max-width: 720px) {
+
+  .job-levels {
+    padding: 40px 0 30px;
+  }
+
+  .job-levels-title {
+    margin-bottom: 12px;
+  }
+
+  .job-levels-subtitle {
+    font-size: 0.95rem;
+    margin-bottom: 24px;
+    max-width: 36ch;
+  }
+
+  .job-levels-grid {
+    gap: 12px;
+  }
+
+  .job-level-item {
+    min-height: 54px;
+    padding: 12px 8px;
+    gap: 8px;
+    font-size: 0.88rem;
+  }
+
+  .job-level-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+}
+
+@media (max-width: 340px) {
+
+  .job-levels-grid {
+    grid-template-columns: 1fr;
+  }
 
 }
