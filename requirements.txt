@@ -83,6 +83,7 @@ SQLAlchemy==2.0.52
 starlette==1.6.0
 storage3==2.31.0
 StrEnum==0.4.15
+stripe==17.2.0
 supabase==2.31.0
 supabase-auth==2.31.0
 supabase-functions==2.31.0
