@@ -3080,7 +3080,7 @@ def upload_resume_process(current_answer: list, state: ApplicationState):
 
     user_id = state.get("user_id")
 
-    application_path = "/Users/peytonrivers/application"
+    application_path = "/Users/peytonrivers/a"
 
     try:
         resume_bytes, file_name = retrieve_user_file(
@@ -3103,10 +3103,11 @@ def upload_resume_process(current_answer: list, state: ApplicationState):
 
     time.sleep(0.1)
 
-    upload_prompt = 'tell application "Finder" to set target to front window of folder "application" of home'
+    # upload_prompt = 'tell application "Finder" to set target to front window of folder "application" of home'
 
-    run = subprocess.run(["osascript", "-e", upload_prompt])
-
+    # run = subprocess.run(["osascript", "-e", upload_prompt])
+    # Navigate to the home directory
+    pyautogui.hotkey("command", "shift", "h")
     time.sleep(1)
 
     pyautogui.press("right")
@@ -3118,7 +3119,7 @@ def upload_resume_process(current_answer: list, state: ApplicationState):
     pyautogui.press("enter")
     time.sleep(1)
 
-    run = subprocess.run(["rm", full_path], capture_output=True)
+    # run = subprocess.run(["rm", full_path], capture_output=True)
 
     time.sleep(5)
     pyautogui.press("esc")
@@ -3139,7 +3140,7 @@ def upload_cover_letter_process(current_answer: list, state: ApplicationState):
 
     user_id = state.get("user_id")
 
-    application_path = "/Users/peytonrivers/application"
+    application_path = "/Users/peytonrivers/a"
 
     try:
         cover_letter_bytes, file_name = retrieve_user_file(
@@ -3161,10 +3162,12 @@ def upload_cover_letter_process(current_answer: list, state: ApplicationState):
 
     time.sleep(0.1)
 
-    upload_prompt = 'tell application "Finder" to set target to front window of folder "application" of home'
+    # upload_prompt = 'tell application "Finder" to set target to front window of folder "application" of home'
 
-    run = subprocess.run(["osascript", "-e", upload_prompt])
+    # run = subprocess.run(["osascript", "-e", upload_prompt])
 
+    # Navigate to the home directory
+    pyautogui.hotkey("command", "shift", "h")
     time.sleep(1)
 
     pyautogui.press("right")
@@ -3176,7 +3179,7 @@ def upload_cover_letter_process(current_answer: list, state: ApplicationState):
     pyautogui.press("enter")
     time.sleep(1)
 
-    run = subprocess.run(["rm", full_path], capture_output=True)
+    # run = subprocess.run(["rm", full_path], capture_output=True)
 
     time.sleep(5)
     pyautogui.press("esc")
@@ -18375,9 +18378,9 @@ graph.add_conditional_edges("wait_process", wait_routing, {"continue": "decide_p
 mapping = graph.compile()
 
 def complete_application(user_id: str, url: str, company_name: str, company_position: str):
-    with Stealth().use_sync(sync_playwright()) as p:
+    with sync_playwright() as p:
         application_start_time = datetime.now(timezone.utc)
-        browser = p.chromium.launch(channel="chrome", headless=False, ignore_default_args=["--enable-automation"], args=["--disable-blink-features=AutomationControlled"])
+        browser = p.chromium.launch(channel="chrome", headless=False)        
         context = browser.new_context()
 
         context.add_init_script("""
@@ -18458,7 +18461,7 @@ def complete_application(user_id: str, url: str, company_name: str, company_posi
             "output_tokens": 0,
             "total_cost": 0
         }
-        time.sleep(25)
+        time.sleep(13)
         pyautogui.moveTo(0, 0)
         final_state = mapping.invoke({"user_id": user_id, "url": url, "company_name": company_name, "company_position": company_position, "current_page": current_page, "token_usage": token_usage, "browser": browser, "context": context, "wait_tracker": 0, "total_ai_calls": 0, "total_omniparser_calls": 0, "click_and_view_questions": [], "application_start_time": application_start_time, "final_action": "exit"})
         print(f"final_state: {final_state}")
