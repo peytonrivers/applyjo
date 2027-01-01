@@ -5,37 +5,6 @@
 (() => {
   "use strict";
 
-  const API_URL = "/api";
-
-  async function apiFetch(url, options = {}) {
-    const response = await fetch(url, {
-      ...options,
-      credentials: "include",
-    });
-
-    if (response.status === 401) {
-      const refreshResponse = await fetch(
-        `${API_URL}/auth/refresh`,
-        {
-          method: "POST",
-          credentials: "include",
-        }
-      );
-
-      if (refreshResponse.ok) {
-        return fetch(url, {
-          ...options,
-          credentials: "include",
-        });
-      }
-
-      window.location.href = "index.html";
-      return null;
-    }
-
-    return response;
-  }
-
   /* ============================================================
      ELEMENTS AND CONSTANTS
      ============================================================ */
@@ -1294,6 +1263,7 @@
   async function load() {
     $("settingsStatus").textContent =
       "Loading your profile...";
+    $("subscriptionPlans").querySelectorAll("button").forEach(b => b.disabled = true);
 
     visible($("retryProfile"), false);
 
@@ -1323,6 +1293,7 @@
       $("settingsStatus").textContent = "";
 
       dirty = false;
+      await loadSubscriptions();
 
     } catch (error) {
       profile = null;
@@ -2127,6 +2098,180 @@
   /* ============================================================
      INITIALIZE SETTINGS
      ============================================================ */
+
+  /* ============================================================
+     SUBSCRIPTION SELECTION — CENTRAL ACCOUNT ROUTING
+     ============================================================ */
+
+  let subscriptionBusy = false;
+  let availablePlans = [];
+  let subscriptionRoute = null;
+
+  const subscriptionIcons = {
+    Starter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg>',
+    Pro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>',
+    Elite: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 5 5 5-8 5 8 5-5-3 15H5z"/></svg>'
+  };
+
+  function subscriptionPrice(plan) {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency", currency: "USD"
+    }).format(plan.price_cents / 100);
+  }
+
+  async function resolveSubscriptionRoute(planId = null) {
+    // The account service returns a successful unauthenticated routing
+    // response for OAuth continuation. Settings requires an existing login.
+    // Refresh once before asking the user to sign in again.
+    const options = {
+      method: "POST", credentials: "include", cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_destination: "settings",
+        goal_destination: planId ? "checkout" : "settings",
+        selected_plan_id: planId })
+    };
+    let route = await request("/account/route", options);
+    if (route?.authenticated === false) {
+      const refresh = await fetch(`${API_URL}/auth/refresh`, {
+        method: "POST", credentials: "include", cache: "no-store"
+      });
+      if (refresh.ok) route = await request("/account/route", options);
+    }
+    if (route?.authenticated !== true) {
+      window.location.replace("index.html");
+      throw new Error("Please sign in again.");
+    }
+    if (route.livemode !== false || route.signup_complete !== true) {
+      throw new Error("Checkout requires a completed sandbox account.");
+    }
+    return route;
+  }
+
+  function canPurchase(route) {
+    return route.has_subscription === false ||
+      (route.has_subscription === true &&
+        ["canceled", "incomplete_expired"].includes(route.subscription_status));
+  }
+
+  function renderSubscriptions(route) {
+    const current = $("currentSubscription");
+    const grid = $("subscriptionPlans");
+    current.replaceChildren();
+    grid.replaceChildren();
+    const free = canPurchase(route);
+    const review = ["verify_payment", "review_existing_subscription", "recover_payment", "review_financial_status"].includes(route.action);
+    const heading = document.createElement("h3");
+    heading.textContent = review ? (route.current_plan_name || "Payment under review") : free ? "Free" : (route.current_plan_name || "Subscription under review");
+    const badge = document.createElement("span");
+    badge.className = "plan-badge";
+    badge.textContent = "Current Plan";
+    const info = document.createElement("p");
+    info.textContent = review ? "Existing payment or subscription needs review." : free ? "2 one-time free job applications (subject to remaining eligibility)" : `Status: ${route.subscription_status || "Pending verification"}`;
+    current.classList.add("current-plan");
+    current.append(badge, heading, info);
+    const currentPrice = availablePlans.find(p => p.plan_id === route.current_plan_id);
+    if (!review && (free || currentPrice)) {
+      const price = document.createElement("strong");
+      price.textContent = free ? "$0.00" : `${subscriptionPrice(currentPrice)} / month`;
+      current.append(price);
+    }
+    visible(current, true);
+    for (const plan of availablePlans) {
+      const card = document.createElement("article");
+      card.className = "plan-option";
+      const title = document.createElement("h3");
+      title.innerHTML = subscriptionIcons[plan.plan_name];
+      title.append(document.createTextNode(plan.plan_name));
+      const allowance = document.createElement("p");
+      allowance.textContent = `${plan.weekly_swipe_limit} job applications per week`;
+      const price = document.createElement("p");
+      price.className = "plan-price";
+      const amount = document.createElement("strong");
+      amount.textContent = subscriptionPrice(plan);
+      price.append(amount, document.createTextNode(" / month"));
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-primary";
+      button.textContent = !free && plan.plan_id === route.current_plan_id ? "Current Plan" : "Select Plan";
+      button.disabled = subscriptionBusy || !free || review;
+      button.addEventListener("click", () => openSubscriptionCheckout(plan));
+      card.append(title, allowance, price, button);
+      grid.append(card);
+    }
+    $("subscriptionStatus").textContent = review ? "Your existing payment or subscription needs review. No new payment can be started here." : free ? "Billed monthly. Unused weekly applications do not roll over." : "Your subscription is active or already exists. Plan-change controls will be added separately.";
+  }
+
+  async function loadSubscriptions() {
+    if (subscriptionBusy) return;
+    subscriptionBusy = true;
+    $("subscriptionPlans").replaceChildren();
+    visible($("currentSubscription"), false);
+    visible($("retrySubscription"), false);
+    $("subscriptionPlans").setAttribute("aria-busy", "true");
+    $("subscriptionStatus").textContent = "Loading subscription plans…";
+    try {
+      const route = await resolveSubscriptionRoute();
+      const data = await request("/checkout/plans", { cache: "no-store" });
+      const plans = data?.plans;
+      if (!Array.isArray(plans) || plans.length !== 3 ||
+          new Set(plans.map(p => p.plan_name)).size !== 3 ||
+          new Set(plans.map(p => p.plan_id)).size !== 3 ||
+          plans.some(p => !Object.hasOwn(subscriptionIcons, p.plan_name) ||
+            typeof p.plan_id !== "string" || !Number.isInteger(p.price_cents) || p.price_cents <= 0 ||
+            !Number.isInteger(p.weekly_swipe_limit) || p.weekly_swipe_limit <= 0 ||
+            p.currency?.toLowerCase() !== "usd" || p.billing_interval !== "month")) {
+        throw new Error("Subscription plans are unavailable.");
+      }
+      availablePlans = plans.sort((a,b) => a.price_cents - b.price_cents);
+      subscriptionRoute = route;
+      subscriptionBusy = false;
+      renderSubscriptions(route);
+      if (location.hash === "#subscription" || location.search.includes("section=subscription")) {
+        $("subscription").scrollIntoView({ block: "start" });
+      }
+    } catch (error) {
+      subscriptionRoute = null;
+      $("subscriptionStatus").textContent = error.message || "Unable to load subscriptions.";
+      visible($("retrySubscription"), true);
+    } finally {
+      subscriptionBusy = false;
+      $("subscriptionPlans").setAttribute("aria-busy", "false");
+    }
+  }
+
+  async function openSubscriptionCheckout(plan) {
+    if (subscriptionBusy || !profile || !subscriptionRoute || !canPurchase(subscriptionRoute)) return;
+    if (saving) { notify("Please wait for your changes to finish saving."); return; }
+    if (dirty && !window.confirm("Continue to checkout and discard unsaved changes?")) return;
+    subscriptionBusy = true;
+    $("subscriptionPlans").querySelectorAll("button").forEach(b => b.disabled = true);
+    $("subscriptionStatus").textContent = "Checking your account…";
+    try {
+      const route = await resolveSubscriptionRoute(plan.plan_id);
+      subscriptionRoute = route;
+      if (route.resolved_destination !== "checkout" || route.action !== "create_checkout" ||
+          route.selected_plan_id !== plan.plan_id || !canPurchase(route)) {
+        throw new Error("Your account is not eligible to create a new checkout. Review your current subscription.");
+      }
+      const url = new URL("checkout.html", location.href);
+      url.searchParams.set("plan_id", plan.plan_id);
+      url.searchParams.set("action", "create_checkout");
+      dirty = false;
+      window.location.assign(url.href);
+    } catch (error) {
+      subscriptionBusy = false;
+      if (subscriptionRoute) renderSubscriptions(subscriptionRoute);
+      $("subscriptionStatus").textContent = error.message || "Unable to open checkout.";
+      visible($("retrySubscription"), true);
+      // A stale account decision must not allow another click until reloaded.
+      $("subscriptionPlans").querySelectorAll("button").forEach(b => b.disabled = true);
+    }
+  }
+
+  $("retrySubscription").addEventListener("click", loadSubscriptions);
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && profile) loadSubscriptions();
+  });
 
   load();
 

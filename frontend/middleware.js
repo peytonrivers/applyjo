@@ -291,11 +291,14 @@ export default async function middleware(request) {
     const isHomePage =
         HOME_PAGES.has(pathname);
 
+    const isCheckoutPage = pathname === "/checkout";
+
     // ── Ignore Unprotected Resources ────────────
 
     if (
         !isSignupPage &&
         !isDashboardPage &&
+        !isCheckoutPage &&
         !isHomePage
     ) {
 
@@ -364,7 +367,7 @@ export default async function middleware(request) {
 
             if (accessValid) {
 
-                if (isDashboardPage) {
+                if (isDashboardPage || isCheckoutPage) {
                     return allowProtectedPage();
                 }
 
@@ -390,7 +393,7 @@ export default async function middleware(request) {
                 // Browser repeats navigation with
                 // the newly generated access token.
 
-                const destination = isDashboardPage
+                const destination = (isDashboardPage || isCheckoutPage)
                     ? url.pathname + url.search
                     : DASHBOARD_PAGE;
 
@@ -413,7 +416,7 @@ export default async function middleware(request) {
 
             if (signupValid) {
 
-                if (isHomePage) {
+                if (isHomePage || isCheckoutPage) {
                     return allowProtectedPage();
                 }
 

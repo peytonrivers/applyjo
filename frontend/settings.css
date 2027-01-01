@@ -141,14 +141,14 @@ input[type=radio],input[type=checkbox] { accent-color:var(--active); width:18px;
 .checkbox-field { display:flex; align-items:center; gap:10px; font-size:.88rem; }
 #work-experience-section .btn-outline,#education-section .btn-outline { border-style:dashed; width:100%; }
 
-/* Subscription display — no billing functionality */
+/* Subscription display */
 .plan-heading { display:flex; align-items:flex-start; gap:14px; margin-bottom:20px; }
 .plan-heading > svg { width:34px; height:34px; color:var(--active); }
 .plan-heading h2 { margin:0 0 4px; font-size:1.2rem; letter-spacing:-.03em; }
 .plan-heading p { margin:0; color:var(--muted); font-size:.85rem; }
 .free-plan,.plan-option { position:relative; border:1px solid #cdd7e4; border-radius:14px; background:#ffffff80; padding:16px 10px; text-align:center; min-width:0; }
 .free-plan { margin:12px 0; }
-.current-plan { border:2px solid var(--active); background:#f78994; }
+.current-plan { border:2px solid var(--active); background:#e8f2ff; }
 .plan-badge { position:absolute; top:0; left:50%; transform:translate(-50%,-50%); border-radius:999px; padding:4px 12px; background:var(--active); color:white; font-size:.72rem; font-weight:600; white-space:nowrap; }
 .plan-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
 .free-plan h3,.plan-option h3 { margin:0 0 6px; font-size:1.1rem; letter-spacing:-.025em; }
@@ -214,3 +214,13 @@ input[type=radio],input[type=checkbox] { accent-color:var(--active); width:18px;
 .logout-button:not(:disabled):hover { background: #d0e3ff; }
 .logout-button:not(:disabled):active { background: #c3dcff; }
 .logout-button svg { width: 23px; height: 23px; }
+
+/* Authenticated subscription selection */
+#subscription { scroll-margin-top: 100px; }
+#subscription .plan-option { display:flex; flex-direction:column; align-items:center; gap:8px; }
+#subscription .plan-option h3 { display:flex; align-items:center; justify-content:center; gap:6px; }
+#subscription .plan-option h3 svg { color:var(--active); width:22px; height:22px; }
+#subscription .plan-option .btn { width:100%; margin-top:auto; padding:10px 6px; }
+#subscription .plan-option .plan-price { margin-bottom:8px; }
+#retrySubscription { display:flex; margin:10px auto; }
+@media(max-width:480px) { #subscription .plan-grid { grid-template-columns:1fr; } }
