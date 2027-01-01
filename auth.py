@@ -29,6 +29,7 @@ from database.database import (
     get_db
 )
 
+
 router = APIRouter()
 
 load_dotenv()
@@ -37,6 +38,7 @@ load_dotenv()
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
+ACCOUNT_ROUTER_CONTINUATION_URL = os.environ["ACCOUNT_ROUTER_CONTINUATION_URL"]
 REDIRECT_URI = os.getenv("REDIRECT_URI")
 FRONTEND_URL = os.getenv("FRONTEND_URL")
 
@@ -647,113 +649,180 @@ def create_refresh_token(data: dict):
     return jwt.encode(to_encode, REFRESH_SECRET_KEY, algorithm=ALGORITHM)
 
 
-
-# ══════════════════════════════════════════════════
-# GOOGLE AUTHENTICATION
-# ══════════════════════════════════════════════════
+# ============================================================
+# INITIATE GOOGLE AUTHENTICATION
+# ============================================================
 
 @router.get("/auth/google")
 def login_page(
 
-    plan_id: uuid.UUID | None = None
+    request: Request,
+
+    db: Session = Depends(get_db)
 
 ):
 
-    # ── Generate OAuth State ─────────────────────
+    # Local import prevents circular imports.
 
-    now = datetime.now(timezone.utc)
+    from account_service import (
 
-    state_payload = {
+        bind_routing_to_oauth_state,
 
-        "type": "google_oauth_state",
+        clear_routing_cookie
 
-        "nonce": secrets.token_urlsafe(32),
+    )
 
-        "plan_id": str(plan_id) if plan_id else None,
 
-        "iat": now,
+    try:
 
-        "exp": now + timedelta(
-            minutes=GOOGLE_STATE_EXPIRE_MINUTES
+        # ── Generate Unique OAuth State ─────────────
+
+        state = secrets.token_urlsafe(32)
+
+
+        # ── Bind Centralized Routing Request ─────────
+
+        routing_bound = bind_routing_to_oauth_state(
+
+            db=db,
+
+            request=request,
+
+            oauth_state=state
+
         )
 
-    }
 
-    state = jwt.encode(
+        # ── Prepare Google OAuth Parameters ─────────
 
-        state_payload,
+        query_params = {
 
-        ACCESS_SECRET_KEY,
+            "client_id": GOOGLE_CLIENT_ID,
 
-        algorithm=ALGORITHM
+            "redirect_uri": REDIRECT_URI,
 
-    )
+            "response_type": "code",
 
-    # ── Google OAuth Parameters ──────────────────
+            "scope": (
 
-    query_params = {
+                "openid "
 
-        "client_id": GOOGLE_CLIENT_ID,
+                "https://www.googleapis.com/auth/userinfo.email "
 
-        "redirect_uri": REDIRECT_URI,
+                "https://www.googleapis.com/auth/userinfo.profile"
 
-        "response_type": "code",
+            ),
 
-        "scope": (
+            "prompt": "consent",
 
-            "openid "
+            "state": state
 
-            "https://www.googleapis.com/auth/userinfo.email "
+        }
 
-            "https://www.googleapis.com/auth/userinfo.profile"
 
-        ),
+        # ── Build Google Authentication URL ─────────
 
-        "prompt": "consent",
+        url = (
 
-        "state": state
+            "https://accounts.google.com/o/oauth2/v2/auth"
 
-    }
+            f"?{urlencode(query_params)}"
 
-    url = (
+        )
 
-        "https://accounts.google.com/o/oauth2/v2/auth"
 
-        f"?{urlencode(query_params)}"
+        # ── Create Authentication Redirect ─────────
 
-    )
+        response = RedirectResponse(
 
-    response = RedirectResponse(
+            url=url,
 
-        url=url,
+            status_code=302
 
-        status_code=302
+        )
 
-    )
 
-    # ── Store Temporary OAuth State ──────────────
+        # ── Store Temporary OAuth State ────────────
 
-    response.set_cookie(
+        response.set_cookie(
 
-        key=GOOGLE_STATE_COOKIE_NAME,
+            key=GOOGLE_STATE_COOKIE_NAME,
 
-        value=state,
+            value=state,
 
-        httponly=True,
+            httponly=True,
 
-        secure=True,
+            secure=True,
 
-        samesite="lax",
+            samesite="lax",
 
-        max_age=GOOGLE_STATE_EXPIRE_MINUTES * 60,
+            max_age=GOOGLE_STATE_EXPIRE_MINUTES * 60,
 
-        path="/api/auth/google/callback"
+            path="/api/auth/google/callback"
 
-    )
+        )
 
-    response.headers["Cache-Control"] = "no-store"
 
-    return response
+        # ── Prevent Response Caching ───────────────
+
+        response.headers["Cache-Control"] = "no-store"
+
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+
+        # ── Commit OAuth Routing Association ────────
+
+        db.commit()
+
+
+        return response
+
+
+    except HTTPException as exc:
+
+        db.rollback()
+
+
+        if exc.status_code == 401:
+
+            response = RedirectResponse(
+
+                url=f"{FRONTEND_URL}/error.html",
+
+                status_code=302
+
+            )
+
+
+            clear_routing_cookie(
+
+                response=response
+
+            )
+
+
+            response.headers["Cache-Control"] = "no-store"
+
+
+            return response
+
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to initiate Google authentication."
+
+        )
+
 
 
 
@@ -766,24 +835,58 @@ async def retrieve_information(
     db: Session = Depends(get_db)
 ):
 
-    # ── Error Response Helper ────────────────────
+
+    # ── Error Response Helper ─────────────────────
+
+
+    from account_service import (
+        authenticate_routing_request,
+        clear_routing_cookie
+    )
 
     def authentication_error():
 
         response = RedirectResponse(
+
             url=f"{FRONTEND_URL}/error.html",
+
             status_code=302
+
         )
+
+
+        # ── Remove Temporary OAuth State ────────────
 
         response.delete_cookie(
+
             key=GOOGLE_STATE_COOKIE_NAME,
+
             path="/api/auth/google/callback",
+
             httponly=True,
+
             secure=True,
+
             samesite="lax"
+
         )
 
+
+        # ── Remove Temporary Account Routing Cookie ─
+
+        clear_routing_cookie(
+
+            response=response
+
+        )
+
+
+        # ── Prevent Response Caching ────────────────
+
         response.headers["Cache-Control"] = "no-store"
+
+        response.headers["Referrer-Policy"] = "no-referrer"
+
 
         return response
 
@@ -964,6 +1067,46 @@ async def retrieve_information(
         user_id = str(user.user_id)
 
 
+        # ── Authenticate Original Account Routing Request ─
+
+        routing_authenticated = authenticate_routing_request(
+
+            db=db,
+
+            request=request,
+
+            oauth_state=state,
+
+            user_id=user_id
+
+        )
+
+
+        # ── Determine Authentication Continuation URL ──────
+
+        if routing_authenticated:
+
+            continuation_url = (
+                ACCOUNT_ROUTER_CONTINUATION_URL
+            )
+
+
+        else:
+
+            # Temporary compatibility with direct Google login.
+
+            if user.signup_complete:
+
+                continuation_url = (
+                    f"{FRONTEND_URL}/apply.html"
+                )
+
+            else:
+
+                continuation_url = (
+                    f"{FRONTEND_URL}/signup.html"
+                )
+
         # ══════════════════════════════════════════
         # COMPLETED REGISTRATION
         # ══════════════════════════════════════════
@@ -989,13 +1132,8 @@ async def retrieve_information(
 
             # ── Determine Redirect Destination ───
 
-            redirect_url = (
-                checkout_url
-                or f"{FRONTEND_URL}/apply.html"
-            )
-
             response = RedirectResponse(
-                url=redirect_url,
+                url=continuation_url,
                 status_code=302
             )
 
@@ -1049,13 +1187,8 @@ async def retrieve_information(
 
             # ── Determine Redirect Destination ───
 
-            redirect_url = (
-                checkout_url
-                or f"{FRONTEND_URL}/signup.html"
-            )
-
             response = RedirectResponse(
-                url=redirect_url,
+                url=continuation_url,
                 status_code=302
             )
 

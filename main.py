@@ -13,6 +13,18 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from jose import JWTError, jwt
 
+from application_service import (
+    get_sandbox_application_allowance,
+    process_sandbox_application_swipe
+)
+
+from subscription_service import (
+    consume_production_application_credit,
+    is_production_worker_eligible,
+    get_production_application_allowance,
+    get_settings_subscription_information
+)
+
 from checkout import router as checkout_router
 
 from auth import (
@@ -27,6 +39,24 @@ from auth import (
     validate_access_token
 )
 
+from plan_change_service import (
+
+    PlanChangePreviewRequest,
+
+    PlanChangeAuthorizationRequest,
+
+    preview_plan_change,
+
+    authorize_plan_change,
+    get_plan_change_checkout_information,
+
+
+)
+
+from auth import get_checkout_user_id
+
+from stripe_webhook import router as stripe_webhook_router
+
 from dotenv import load_dotenv
 
 from database.database import (
@@ -39,6 +69,24 @@ from database.database import (
     UserApplicationAllowances,
     get_db
 )
+
+from fastapi.responses import RedirectResponse
+
+from auth import FRONTEND_URL
+
+from account_service import (
+    AccountRouteRequest,
+    validate_account_routing_origin,
+    create_account_routing_request,
+    resolve_requested_destination,
+    set_routing_cookie,
+    clear_routing_cookie,
+    resolve_account_route,
+    resume_account_routing_request,
+    build_account_destination_url,
+)
+
+from auth import get_checkout_user_id
 
 from database.storage import supabase
 
@@ -113,6 +161,14 @@ app.add_middleware(
 app.include_router(auth_router)
 
 app.include_router(checkout_router)
+
+app.include_router(stripe_webhook_router)
+
+from immediate_plan_change_routes import router as immediate_plan_change_router
+app.include_router(immediate_plan_change_router)
+
+from scheduled_plan_change_routes import router as scheduled_plan_change_router
+app.include_router(scheduled_plan_change_router)
 
 # ── Industry and Niche Catalog ──────────────────
 
@@ -3055,13 +3111,340 @@ def update_email_read_status(
 
 
 # ============================================================
+# CENTRALIZED ACCOUNT ROUTING REQUEST
+# ============================================================
+
+class AccountRouteRequest(BaseModel):
+
+    selected_plan_id: UUID | None = None
+
+
+
+# ============================================================
+# CENTRALIZED ACCOUNT ROUTING ENTRY POINT
+# ============================================================
+
+@app.post("/account/route")
+def route_account(
+
+    payload: AccountRouteRequest,
+
+    request: Request,
+
+    response: Response,
+
+    db: Session = Depends(get_db)
+
+):
+
+    response.headers["Cache-Control"] = (
+        "private, no-store"
+    )
+
+
+    try:
+
+        # ── Validate Request Origin ─────────────────
+
+        validate_account_routing_origin(
+            request=request
+        )
+
+
+        # ── Independently Validate Authentication ──
+
+        try:
+
+            user_id = get_checkout_user_id(
+
+                request=request,
+
+                db=db
+
+            )
+
+
+        except HTTPException as exc:
+
+            if exc.status_code != 401:
+
+                raise
+
+
+            db.rollback()
+
+            user_id = None
+
+
+        # ── Authenticated Account Routing ──────────
+
+        if user_id is not None:
+
+            route = resolve_requested_destination(
+
+                db=db,
+
+                user_id=user_id,
+
+                payload=payload
+
+            )
+
+
+            db.commit()
+
+
+            clear_routing_cookie(
+                response=response
+            )
+
+
+            return {
+
+                "success": True,
+
+                **route
+
+            }
+
+
+        # ── Unauthenticated Routing Request ─────────
+
+        routing_token = create_account_routing_request(
+
+            db=db,
+
+            payload=payload
+
+        )
+
+
+        db.commit()
+
+
+        set_routing_cookie(
+
+            response=response,
+
+            routing_token=routing_token
+
+        )
+
+
+        return {
+
+            "success": True,
+
+            "authenticated": False,
+
+            "current_destination":
+                payload.current_destination,
+
+            "goal_destination":
+                payload.goal_destination,
+
+            "resolved_destination":
+                "google",
+
+            "action":
+                "authentication_required"
+
+        }
+
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to determine account destination."
+
+        )
+
+
+# ============================================================
+# SERVER-SIDE ACCOUNT ROUTING CONTINUATION
+# ============================================================
+
+@app.get("/account/route/continue")
+def continue_account_route(
+
+    request: Request,
+
+    db: Session = Depends(get_db)
+
+):
+
+    try:
+
+        # ── Independently Validate Authentication ──
+
+        user_id = get_checkout_user_id(
+
+            request=request,
+
+            db=db
+
+        )
+
+
+        # ── Resume Original Routing Request ────────
+
+        route = resume_account_routing_request(
+
+            db=db,
+
+            request=request,
+
+            user_id=user_id
+
+        )
+
+
+        # ── Build Approved Frontend Destination ────
+
+        destination_url = (
+            build_account_destination_url(
+                route=route
+            )
+        )
+
+
+        # ── Prepare Server-Side Redirect ───────────
+
+        response = RedirectResponse(
+
+            url=destination_url,
+
+            status_code=303
+
+        )
+
+
+        # ── Remove Consumed Routing Cookie ─────────
+
+        clear_routing_cookie(
+            response=response
+        )
+
+
+        # ── Prevent Caching And Referrer Leakage ───
+
+        response.headers["Cache-Control"] = (
+            "private, no-store"
+        )
+
+        response.headers["Referrer-Policy"] = (
+            "no-referrer"
+        )
+
+
+        # ── Commit Single-Use Routing Consumption ──
+
+        db.commit()
+
+
+        return response
+
+
+    except HTTPException as exc:
+
+        db.rollback()
+
+
+        # ── Invalid Or Expired Continuation ─────────
+
+        if exc.status_code not in (
+            400,
+            401,
+            403,
+            404,
+            409,
+            410
+        ):
+
+            raise
+
+
+        response = RedirectResponse(
+
+            url=f"{FRONTEND_URL.rstrip('/')}/error.html",
+
+            status_code=303
+
+        )
+
+
+        clear_routing_cookie(
+            response=response
+        )
+
+
+        response.headers["Cache-Control"] = (
+            "private, no-store"
+        )
+
+        response.headers["Referrer-Policy"] = (
+            "no-referrer"
+        )
+
+
+        return response
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        response = RedirectResponse(
+
+            url=f"{FRONTEND_URL.rstrip('/')}/error.html",
+
+            status_code=303
+
+        )
+
+
+        clear_routing_cookie(
+            response=response
+        )
+
+
+        response.headers["Cache-Control"] = (
+            "private, no-store"
+        )
+
+        response.headers["Referrer-Policy"] = (
+            "no-referrer"
+        )
+
+
+        return response
+
+# ============================================================
 # WORKER FASTAPI SECTION
 # ============================================================
 
 WORKER_API_SECRET = os.getenv("WORKER_API_SECRET")
 
 MAX_APPLICATION_ATTEMPTS = 3
-MAX_CONSECUTIVE_JOB_FAILURES = 50
+MAX_CONSECUTIVE_JOB_FAILURES = 21
 
 WORKER_LEASE_SECONDS = 300
 
@@ -3219,162 +3602,462 @@ def format_worker_application(application, job):
     }
 
 
-# ── Claim Application ────────────────────────────────
+
+# ============================================================
+# CLAIM PRODUCTION APPLICATION
+# ============================================================
 
 @app.post("/worker/claim")
 def claim_application(
+
     data: WorkerClaimForm,
+
     authenticated: None = Depends(authenticate_worker),
+
     db: Session = Depends(get_db)
+
 ):
 
     try:
 
-        # Serialize claim requests for the same worker.
+        # ── Serialize Worker Claim Requests ─────────
 
         db.execute(
             text("""
+
                 SELECT pg_advisory_xact_lock(
+
                     hashtextextended(:worker_id, 0)
+
                 )
+
             """),
             {"worker_id": data.worker_id}
         )
 
-        # Check whether this worker already has an application.
+
+        # ── Recover Existing Worker Assignment ──────
 
         existing_assignment = (
+
             db.query(ApplicationQueue, Jobs)
+
             .join(
+
                 Jobs,
+
                 Jobs.job_id == ApplicationQueue.job_id
+
             )
+
             .filter(
+
                 ApplicationQueue.worker_id == data.worker_id,
+
                 ApplicationQueue.claim_token.is_not(None)
+
             )
+
             .first()
+
         )
+
 
         if existing_assignment is not None:
 
             application, job = existing_assignment
 
+
+            # Existing assignments may already be running.
+            # Do not create another attempt or claim token.
+
             application_data = format_worker_application(
+
                 application,
+
                 job
+
             )
+
 
             db.commit()
 
-            print(
-                f"Returning existing assignment to "
-                f"{data.worker_id}"
-            )
 
             return application_data
 
-        # Retrieve current database time.
 
-        current_time = db.query(func.now()).scalar()
+        # ── Retrieve Candidate Applications ──────────
 
-        # Retrieve the next available application.
+        from financial_service import FINANCIAL_EVENTS
 
-        result = (
-            db.query(ApplicationQueue, Jobs, UserJobs)
-            .join(
-                Jobs,
-                Jobs.job_id == ApplicationQueue.job_id
-            )
-            .join(
-                UserJobs,
-                (
-                    UserJobs.user_id ==
-                    ApplicationQueue.user_id
-                ) & (
-                    UserJobs.job_id ==
-                    ApplicationQueue.job_id
+
+        candidate = db.execute(
+            text("""
+
+                SELECT
+
+                    q.user_id,
+
+                    q.job_id
+
+                FROM public.application_queue AS q
+
+                JOIN public.jobs AS j
+
+                    ON j.job_id = q.job_id
+
+                JOIN public.user_jobs AS uj
+
+                    ON uj.user_id = q.user_id
+
+                    AND uj.job_id = q.job_id
+
+                JOIN public.user_application_allowances AS a
+
+                    ON a.allowance_id = uj.allowance_id
+
+                JOIN public.user_subscriptions AS s
+
+                    ON s.subscription_id = a.subscription_id
+
+                    AND s.user_id = q.user_id
+
+                WHERE j.is_active = true
+
+                AND uj.status = 'queued'
+
+                AND uj.swipe_refunded_at IS NULL
+
+                AND uj.refund_allowance_id IS NULL
+
+                AND a.swipes_used > 0
+
+                AND q.attempt_count < :max_attempts
+
+                AND q.next_attempt_at <= clock_timestamp()
+
+                AND q.claim_token IS NULL
+
+                AND (
+
+                    q.worker_id IS NULL
+
+                    OR q.worker_id = :worker_id
+
                 )
-            )
-            .filter(
-                Jobs.is_active.is_(True),
-                UserJobs.status == "queued",
-                ApplicationQueue.attempt_count <
-                MAX_APPLICATION_ATTEMPTS,
-                ApplicationQueue.next_attempt_at <= current_time,
-                ApplicationQueue.claim_token.is_(None),
-                or_(
-                    ApplicationQueue.worker_id.is_(None),
-                    ApplicationQueue.worker_id == data.worker_id
+
+                AND s.status = 'active'
+
+                AND s.started_at <= clock_timestamp()
+
+                AND s.billing_period_start <= clock_timestamp()
+
+                AND s.billing_period_end > clock_timestamp()
+
+                AND s.paid_through > clock_timestamp()
+
+                AND EXISTS (
+
+                    SELECT 1
+
+                    FROM public.payments AS p
+
+                    WHERE p.subscription_id = s.subscription_id
+
+                    AND p.plan_revision = s.plan_revision
+
+                    AND p.status = 'succeeded'
+
+                    AND p.financial_access_blocked = false
+
+                    AND p.financial_verified_at IS NOT NULL
+
+                    AND p.refunded_amount_cents = 0
+
+                    AND p.paid_at IS NOT NULL
+
+                    AND p.paid_at <= clock_timestamp()
+
+                    AND p.stripe_payment_intent_id IS NOT NULL
+
+                    AND p.stripe_charge_id IS NOT NULL
+
+                    AND p.billing_period_start <= clock_timestamp()
+
+                    AND p.billing_period_end > clock_timestamp()
+
                 )
-            )
-            .order_by(
-                (
-                    ApplicationQueue.worker_id == data.worker_id
-                ).desc().nulls_last(),
-                ApplicationQueue.queued_at.asc(),
-                ApplicationQueue.user_id.asc(),
-                ApplicationQueue.job_id.asc()
-            )
-            .with_for_update(
-                of=ApplicationQueue,
-                skip_locked=True
-            )
-            .first()
-        )
 
-        # No applications available.
+                AND NOT EXISTS (
 
-        if result is None:
+                    SELECT 1
+
+                    FROM public.stripe_webhook_events AS e
+
+                    WHERE e.livemode = true
+
+                    AND e.status IN ('pending', 'failed')
+
+                    AND e.event_type = ANY(:financial_events)
+
+                    AND (
+
+                        e.financial_charge_id IS NULL
+
+                        OR EXISTS (
+
+                            SELECT 1
+
+                            FROM public.payments AS fp
+
+                            WHERE fp.subscription_id =
+                                s.subscription_id
+
+                            AND fp.stripe_charge_id =
+                                e.financial_charge_id
+
+                        )
+
+                    )
+
+                )
+
+                ORDER BY
+
+                    (q.worker_id = :worker_id)
+                        DESC NULLS LAST,
+
+                    q.queued_at ASC,
+
+                    q.user_id ASC,
+
+                    q.job_id ASC
+
+                LIMIT 1
+
+                FOR UPDATE OF j SKIP LOCKED
+
+            """),
+            {
+
+                "worker_id": data.worker_id,
+
+                "max_attempts": MAX_APPLICATION_ATTEMPTS,
+
+                "financial_events": sorted(FINANCIAL_EVENTS)
+
+            }
+        ).mappings().one_or_none()
+
+
+        # ── No Financially Eligible Applications ─────
+
+        if candidate is None:
 
             db.rollback()
 
             return Response(status_code=204)
 
-        application, job, user_job = result
 
-        # Assign the application to this worker.
+        # ── Retrieve Locked Job ──────────────────────
+
+        job = (
+
+            db.query(Jobs)
+
+            .filter(
+
+                Jobs.job_id == candidate["job_id"],
+
+                Jobs.is_active.is_(True)
+
+            )
+
+            .with_for_update()
+
+            .first()
+
+        )
+
+
+        if job is None:
+
+            db.rollback()
+
+            return Response(status_code=204)
+
+
+        # ── Retrieve And Lock Queue Entry ────────────
+
+        application = (
+
+            db.query(ApplicationQueue)
+
+            .filter(
+
+                ApplicationQueue.user_id ==
+                    candidate["user_id"],
+
+                ApplicationQueue.job_id ==
+                    candidate["job_id"],
+
+                ApplicationQueue.claim_token.is_(None),
+
+                ApplicationQueue.attempt_count <
+                    MAX_APPLICATION_ATTEMPTS,
+
+                ApplicationQueue.next_attempt_at <=
+                    func.clock_timestamp(),
+
+                or_(
+
+                    ApplicationQueue.worker_id.is_(None),
+
+                    ApplicationQueue.worker_id ==
+                        data.worker_id
+
+                )
+
+            )
+
+            .with_for_update(skip_locked=True)
+
+            .first()
+
+        )
+
+
+        if application is None:
+
+            db.rollback()
+
+            return Response(status_code=204)
+
+
+        # ── Retrieve And Lock Application History ────
+
+        user_job = (
+
+            db.query(UserJobs)
+
+            .filter(
+
+                UserJobs.user_id == application.user_id,
+
+                UserJobs.job_id == application.job_id,
+
+                UserJobs.status == "queued",
+
+                UserJobs.swipe_refunded_at.is_(None),
+
+                UserJobs.refund_allowance_id.is_(None)
+
+            )
+
+            .with_for_update(skip_locked=True)
+
+            .first()
+
+        )
+
+
+        if user_job is None:
+
+            db.rollback()
+
+            return Response(status_code=204)
+
+
+        # ── Reverify Current Financial Eligibility ───
+
+        if not is_production_worker_eligible(
+
+            db=db,
+
+            user_id=application.user_id,
+
+            allowance_id=user_job.allowance_id
+
+        ):
+
+            db.rollback()
+
+            return Response(status_code=204)
+
+
+        # ── Retrieve Current Database Time ───────────
+
+        current_time = db.execute(
+            text("SELECT clock_timestamp()")
+        ).scalar_one()
+
+
+        # ── Assign Application To Worker ─────────────
 
         application.worker_id = data.worker_id
-        application.claim_token = uuid4()
 
-        # No heartbeat or automatic lock expiration.
+        application.claim_token = uuid4()
 
         application.locked_until = None
 
-        # Record the new attempt.
+
+        # ── Record New Application Attempt ───────────
 
         application.attempt_count += 1
+
 
         if application.first_attempt_at is None:
 
             application.first_attempt_at = current_time
 
+
         application.last_attempt_at = current_time
 
-        # Synchronize permanent application history.
+
+        # ── Synchronize Application History ──────────
 
         user_job.attempt_count = application.attempt_count
-        user_job.first_attempt_at = application.first_attempt_at
-        user_job.last_attempt_at = application.last_attempt_at
 
-        # Prepare the response.
+        user_job.first_attempt_at = (
 
-        application_data = format_worker_application(
-            application,
-            job
+            application.first_attempt_at
+
         )
 
-        # Save all changes.
+        user_job.last_attempt_at = (
+
+            application.last_attempt_at
+
+        )
+
+
+        # ── Prepare Worker Response ──────────────────
+
+        application_data = format_worker_application(
+
+            application,
+
+            job
+
+        )
+
+
+        # ── Commit Worker Assignment ─────────────────
 
         db.commit()
 
+
         print(
+
             f"New application assigned to "
+
             f"{data.worker_id}"
+
         )
 
+
         return application_data
+
 
     except HTTPException:
 
@@ -3382,53 +4065,193 @@ def claim_application(
 
         raise
 
+
     except Exception:
 
         db.rollback()
 
         traceback.print_exc()
 
+
         raise HTTPException(
+
             status_code=500,
+
             detail="Unable to claim application"
+
         )
 
-# ── Refund Application Swipe ────────────────────────
+
+
+# ============================================================
+# REFUND PRODUCTION APPLICATION CREDIT
+# ============================================================
 
 def refund_application_swipe(db, user_job, current_time):
 
-    # Prevent duplicate refunds.
+    # ── Require Permanently Rejected Application ───
 
-    if user_job.swipe_refunded_at is not None:
+    if user_job.status != "rejected":
 
         return False
 
-    # No allowance assigned to this application.
+
+    # ── Prevent Duplicate Refunds ──────────────────
+
+    if (
+
+        user_job.swipe_refunded_at is not None
+
+        or user_job.refund_allowance_id is not None
+
+    ):
+
+        return False
+
+
+    # ── Require Originally Consumed Credit ─────────
 
     if user_job.allowance_id is None:
 
         return False
 
+
+    # ── Retrieve And Lock Original Allowance ────────
+
     allowance = (
+
         db.query(UserApplicationAllowances)
+
         .filter(
-            UserApplicationAllowances.allowance_id ==
-            user_job.allowance_id
+
+            UserApplicationAllowances.allowance_id
+                == user_job.allowance_id
+
         )
+
         .with_for_update()
+
         .first()
+
     )
+
 
     if allowance is None:
 
+        raise RuntimeError(
+            "Original application allowance not found."
+        )
+
+
+    # ── Verify Allowance Ownership ──────────────────
+
+    ownership_verified = db.execute(
+
+        text("""
+
+            SELECT EXISTS (
+
+                SELECT 1
+
+                FROM public.user_subscriptions
+
+                WHERE subscription_id = :subscription_id
+
+                AND user_id = :user_id
+
+            )
+
+        """),
+
+        {
+
+            "subscription_id": allowance.subscription_id,
+
+            "user_id": user_job.user_id
+
+        }
+
+    ).scalar_one()
+
+
+    if ownership_verified is not True:
+
+        raise RuntimeError(
+            "Application allowance ownership mismatch."
+        )
+
+
+    # ── Retrieve Actual Refund Time ─────────────────
+
+    refund_time = db.execute(
+
+        text("SELECT clock_timestamp()")
+
+    ).scalar_one()
+
+
+    # ── Verify Original Allowance Period ────────────
+
+    if refund_time < allowance.period_start:
+
+        raise RuntimeError(
+            "Original allowance has not started."
+        )
+
+
+    if allowance.retired_at is not None:
+
         return False
 
-    # Refund the swipe.
+
+    if refund_time >= allowance.period_end:
+
+        return False
+
+
+    current_revision = db.execute(
+        text("""
+
+            SELECT plan_revision
+
+            FROM public.user_subscriptions
+
+            WHERE subscription_id = :subscription_id
+
+            AND user_id = :user_id
+
+        """),
+        {
+            "subscription_id": allowance.subscription_id,
+            "user_id": user_job.user_id
+        }
+    ).scalar_one()
+
+
+    if allowance.plan_revision != current_revision:
+
+        return False
+
+
+    # ── Prevent Excessive Credit Refunds ─────────────
+
+    if allowance.swipes_refunded >= allowance.swipes_used:
+
+        raise RuntimeError(
+            "Application credit refund limit exceeded."
+        )
+
+
+    # ── Refund Original Application Credit ─────────
 
     allowance.swipes_refunded += 1
 
+    allowance.updated_at = refund_time
+
     user_job.refund_allowance_id = allowance.allowance_id
-    user_job.swipe_refunded_at = current_time
+
+    user_job.swipe_refunded_at = refund_time
+
 
     return True
 
@@ -4086,125 +4909,533 @@ class ApplySwipeRequest(BaseModel):
     job_id: UUID
     direction: Literal["left", "right"]
 
+
 @app.post("/apply/swipe")
 def process_apply_swipe(
+
     payload: ApplySwipeRequest,
+
     response: Response,
+
     user_id: str = Depends(get_current_user_id),
+
     db: Session = Depends(get_db)
+
 ):
+
     response.headers["Cache-Control"] = "private, no-store"
 
+
     try:
-        # ── Lock and Validate Job ──────────────────────
+
+        # ── Serialize User Operations ─────────────────
+
+        locked_user = db.execute(
+            text("""
+                SELECT user_id
+
+                FROM public.users
+
+                WHERE user_id = :user_id
+
+                FOR UPDATE
+            """),
+            {
+                "user_id": user_id
+            }
+        ).scalar_one_or_none()
+
+
+        if locked_user is None:
+
+            raise HTTPException(
+                status_code=404,
+                detail="User not found."
+            )
+
+
+        # ── Lock And Validate Job ─────────────────────
 
         job = (
+
             db.query(Jobs)
-            .filter(Jobs.job_id == payload.job_id)
+
+            .filter(
+                Jobs.job_id == payload.job_id
+            )
+
             .with_for_update()
+
             .first()
+
         )
 
+
         if job is None:
+
             raise HTTPException(
                 status_code=404,
                 detail="Job not found."
             )
 
-        # ── Prevent Duplicate Swipes ───────────────────
+
+        # ── Prevent Duplicate Swipes ─────────────────
 
         existing = (
+
             db.query(UserJobs)
+
             .filter(
+
                 UserJobs.user_id == user_id,
+
                 UserJobs.job_id == payload.job_id
+
             )
+
             .first()
+
         )
 
+
         if existing is not None:
+
             db.rollback()
 
             return {
+
                 "success": True,
+
                 "already_swiped": True,
+
                 "job_id": str(payload.job_id)
+
             }
 
-        # ── Validate Active Job ────────────────────────
+
+        # ── Validate Active Job ──────────────────────
 
         if payload.direction == "right" and not job.is_active:
+
             raise HTTPException(
+
                 status_code=409,
+
                 detail="This job is no longer available."
+
             )
 
-        current_time = datetime.now(timezone.utc)
 
-        # ── Left Swipe ─────────────────────────────────
+        # ── Initialize Credit Information ─────────────
+
+        credit = None
+
+
+        # ── Left Swipe ───────────────────────────────
 
         if payload.direction == "left":
 
+            current_time = db.execute(
+                text("SELECT clock_timestamp()")
+            ).scalar_one()
+
+
             user_job = UserJobs(
+
                 user_id=user_id,
+
                 job_id=payload.job_id,
+
                 status="swipe_rejected",
+
                 swiped_at=current_time,
-                next_attempt_at=None
+
+                next_attempt_at=None,
+
+                allowance_id=None
+
             )
+
 
             db.add(user_job)
 
-        # ── Right Swipe ────────────────────────────────
+
+        # ── Right Swipe ──────────────────────────────
 
         else:
 
-            user_job = UserJobs(
-                user_id=user_id,
-                job_id=payload.job_id,
-                status="queued",
-                swiped_at=current_time,
-                attempt_count=0,
-                next_attempt_at=current_time
+            # ── Verify And Consume Application Credit ─
+
+            credit = consume_production_application_credit(
+
+                db=db,
+
+                user_id=user_id
+
             )
+
+
+            if not credit["consumed"]:
+
+                if credit["reason"] == "subscription_ineligible":
+
+                    raise HTTPException(
+
+                        status_code=402,
+
+                        detail={
+
+                            "code": "subscription_ineligible",
+
+                            "message": (
+                                "An eligible paid subscription "
+                                "is required to apply for jobs."
+                            ),
+
+                            "remaining_swipes": 0
+
+                        }
+
+                    )
+
+
+                if credit["reason"] == "allowance_exhausted_or_expired":
+
+                    raise HTTPException(
+
+                        status_code=409,
+
+                        detail={
+
+                            "code": "allowance_exhausted_or_expired",
+
+                            "message": (
+                                "No application credits are "
+                                "currently available."
+                            ),
+
+                            "remaining_swipes": 0
+
+                        }
+
+                    )
+
+
+                raise RuntimeError(
+                    "Unexpected application credit response."
+                )
+
+
+            # ── Retrieve Application Timestamp ────────
+
+            current_time = db.execute(
+                text("SELECT clock_timestamp()")
+            ).scalar_one()
+
+
+            # ── Create Application History ────────────
+
+            user_job = UserJobs(
+
+                user_id=user_id,
+
+                job_id=payload.job_id,
+
+                status="queued",
+
+                swiped_at=current_time,
+
+                attempt_count=0,
+
+                next_attempt_at=current_time,
+
+                allowance_id=credit["allowance_id"]
+
+            )
+
 
             db.add(user_job)
 
-            # Insert parent record before queue record.
+
+            # ── Insert Parent Before Queue Entry ──────
+
             db.flush()
 
+
+            # ── Create Application Queue Entry ────────
+
             queue_entry = ApplicationQueue(
+
                 user_id=user_id,
+
                 job_id=payload.job_id,
+
                 queued_at=current_time,
+
                 attempt_count=0,
+
                 next_attempt_at=current_time
+
             )
+
 
             db.add(queue_entry)
 
-        # ── Commit Transaction ─────────────────────────
+
+        # ── Prepare Successful Response ──────────────
+
+        result = {
+
+            "success": True,
+
+            "already_swiped": False,
+
+            "job_id": str(payload.job_id),
+
+            "direction": payload.direction,
+
+            "credit_consumed": (
+                credit is not None
+                and credit["consumed"]
+            )
+
+        }
+
+
+        # ── Include Updated Application Balance ──────
+
+        if credit is not None:
+
+            result.update({
+
+                "weekly_swipe_limit":
+                    credit["weekly_swipe_limit"],
+
+                "swipes_used":
+                    credit["swipes_used"],
+
+                "swipes_refunded":
+                    credit["swipes_refunded"],
+
+                "remaining_swipes":
+                    credit["remaining_swipes"]
+
+            })
+
+
+        # ── Commit Entire Application Transaction ─────
 
         db.commit()
 
-        return {
-            "success": True,
-            "already_swiped": False,
-            "job_id": str(payload.job_id),
-            "direction": payload.direction
-        }
+
+        return result
+
 
     except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to process swipe."
+
+        )
+
+
+
+# ============================================================
+# RESTRICT SANDBOX APPLICATION ACCESS
+# ============================================================
+
+def require_sandbox_application_user(user_id: str):
+
+    allowed_user = os.getenv(
+        "SANDBOX_APPLICATION_TEST_USER_ID"
+    )
+
+    if (
+        not allowed_user
+        or user_id != allowed_user
+    ):
+
+        raise HTTPException(
+            status_code=403,
+            detail="Sandbox application access denied."
+        )
+
+
+# ============================================================
+# RETRIEVE SANDBOX WEEKLY ALLOWANCE
+# ============================================================
+
+@app.get("/sandbox/apply/allowance")
+def get_sandbox_apply_allowance(
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    response.headers["Cache-Control"] = "private, no-store"
+
+    require_sandbox_application_user(user_id)
+
+    try:
+
+        result = get_sandbox_application_allowance(
+            db=db,
+            user_id=user_id
+        )
+
+        db.commit()
+
+        return result
+
+    except HTTPException:
+
         db.rollback()
         raise
 
     except Exception:
+
         db.rollback()
+
         traceback.print_exc()
 
         raise HTTPException(
             status_code=500,
-            detail="Unable to process swipe."
+            detail="Unable to retrieve application allowance."
+        )
+
+
+# ============================================================
+# PROCESS SANDBOX SWIPE
+# ============================================================
+
+@app.post("/sandbox/apply/swipe")
+def process_sandbox_swipe(
+    payload: ApplySwipeRequest,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db)
+):
+
+    response.headers["Cache-Control"] = "private, no-store"
+
+    require_sandbox_application_user(user_id)
+
+    try:
+
+        result = process_sandbox_application_swipe(
+            db=db,
+            user_id=user_id,
+            job_id=payload.job_id,
+            direction=payload.direction
+        )
+
+        db.commit()
+
+        return result
+
+    except HTTPException:
+
+        db.rollback()
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process sandbox swipe."
+        )
+
+
+# ============================================================
+# RETRIEVE PRODUCTION APPLICATION ALLOWANCE
+# ============================================================
+
+@app.get("/apply/allowance")
+def get_apply_allowance(
+
+    response: Response,
+
+    user_id: str = Depends(get_current_user_id),
+
+    db: Session = Depends(get_db)
+
+):
+
+    response.headers["Cache-Control"] = (
+
+        "private, no-store"
+
+    )
+
+
+    try:
+
+        # ── Retrieve User Application Allowance ──────
+
+        allowance = get_production_application_allowance(
+
+            db=db,
+
+            user_id=user_id
+
+        )
+
+
+        # ── Commit Any Newly Created Weekly Allowance ─
+
+        db.commit()
+
+
+        # ── Return Application Credit Information ────
+
+        return {
+
+            "success": True,
+
+            **allowance
+
+        }
+
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to retrieve application allowance."
+
         )
 
 class ApplyFiltersRequest(BaseModel):
@@ -4822,3 +6053,311 @@ def get_applications(
             detail="Unable to retrieve applications."
         )
 
+
+# ============================================================
+# GET SETTINGS SUBSCRIPTION
+# ============================================================
+
+@app.get("/settings/subscription")
+def get_settings_subscription(
+
+    response: Response,
+
+    user_id: str = Depends(get_current_user_id),
+
+    db: Session = Depends(get_db)
+
+):
+
+    response.headers["Cache-Control"] = (
+
+        "private, no-store"
+
+    )
+
+
+    try:
+
+        subscription_information = (
+
+            get_settings_subscription_information(
+
+                db=db,
+
+                user_id=user_id
+
+            )
+
+        )
+
+
+        db.commit()
+
+
+        return {
+
+            "success": True,
+
+            **subscription_information
+
+        }
+
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to retrieve subscription information."
+
+        )
+
+
+# ============================================================
+# PREVIEW SUBSCRIPTION PLAN CHANGE
+# ============================================================
+
+@app.post("/subscriptions/change/preview")
+def subscription_change_preview(
+
+    payload: PlanChangePreviewRequest,
+
+    request: Request,
+
+    response: Response,
+
+    user_id: str = Depends(get_current_user_id),
+
+    db: Session = Depends(get_db)
+
+):
+
+    response.headers["Cache-Control"] = (
+        "private, no-store"
+    )
+
+
+    try:
+
+        validate_account_routing_origin(
+            request=request
+        )
+
+
+        preview = preview_plan_change(
+
+            db=db,
+
+            user_id=user_id,
+
+            payload=payload
+
+        )
+
+
+        # Internal Stripe configuration is not
+        # required by the Settings frontend.
+
+        preview.pop(
+            "target_stripe_price_id",
+            None
+        )
+
+
+        db.commit()
+
+
+        return {
+
+            "success": True,
+
+            **preview
+
+        }
+
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to preview subscription change."
+
+        )
+
+# ============================================================
+# AUTHORIZE SUBSCRIPTION PLAN CHANGE
+# ============================================================
+
+@app.post("/subscriptions/change/authorize")
+def subscription_change_authorize(
+
+    payload: PlanChangeAuthorizationRequest,
+
+    request: Request,
+
+    response: Response,
+
+    user_id: str = Depends(get_current_user_id),
+
+    db: Session = Depends(get_db)
+
+):
+
+    response.headers["Cache-Control"] = (
+        "private, no-store"
+    )
+
+
+    try:
+
+        validate_account_routing_origin(
+            request=request
+        )
+
+
+        authorization = authorize_plan_change(
+
+            db=db,
+
+            user_id=user_id,
+
+            payload=payload
+
+        )
+
+
+        db.commit()
+
+
+        return {
+
+            "success": True,
+
+            **authorization
+
+        }
+
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to authorize subscription change."
+
+        )
+
+# ============================================================
+# GET SUBSCRIPTION CHANGE CHECKOUT INFORMATION
+# ============================================================
+
+@app.get("/subscriptions/change/{change_id}/checkout")
+def subscription_change_checkout_information(
+
+    change_id: UUID,
+
+    response: Response,
+
+    user_id: str = Depends(get_current_user_id),
+
+    db: Session = Depends(get_db)
+
+):
+
+    response.headers["Cache-Control"] = (
+
+        "private, no-store"
+
+    )
+
+
+    try:
+
+        information = (
+
+            get_plan_change_checkout_information(
+
+                db=db,
+
+                user_id=user_id,
+
+                change_id=change_id
+
+            )
+
+        )
+
+
+        db.commit()
+
+
+        return {
+
+            "success": True,
+
+            **information
+
+        }
+
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception:
+
+        db.rollback()
+
+        traceback.print_exc()
+
+
+        raise HTTPException(
+
+            status_code=500,
+
+            detail="Unable to retrieve plan change checkout."
+
+        )

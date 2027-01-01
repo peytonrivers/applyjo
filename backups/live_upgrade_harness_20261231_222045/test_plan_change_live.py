@@ -1,0 +1,160 @@
+import os
+import stripe
+import checkout
+
+from uuid import uuid4
+from sqlalchemy import text
+from database.database import Session
+
+import plan_change_service as service
+
+
+checkout.validate_checkout_environment()
+
+assert checkout.STRIPE_MODE == "test"
+assert checkout.STRIPE_LIVEMODE is False
+assert stripe.api_key.startswith(("sk_test_", "rk_test_"))
+assert checkout.STRIPE_PUBLISHABLE_KEY.startswith("pk_test_")
+assert os.environ["STRIPE_PLAN_CHANGE_EXECUTION_ENABLED"] == "false"
+assert os.environ["STRIPE_WEBHOOK_ENABLED"] == "false"
+
+USER_ID = os.environ["CHECKOUT_TEST_USER_B"]
+
+
+def main():
+
+    print("APPLYJO IMMEDIATE PLAN CHANGE")
+    print("STRIPE SANDBOX — PREVIEW ONLY")
+
+    with Session() as db:
+
+        try:
+
+            subscription = dict(db.execute(text("""
+                SELECT s.*, p.plan_name
+                FROM sandbox.user_subscriptions s
+                JOIN public.subscription_plans p
+                    ON p.plan_id = s.plan_id
+                WHERE s.user_id = :uid
+            """), {"uid": USER_ID}).mappings().one())
+
+            assert str(subscription["subscription_id"]) == (
+                "965113be-9eeb-49fb-a38c-78cd48966902"
+            )
+
+            assert subscription["stripe_subscription_id"] == (
+                "sub_1Usl8hRmrNkWF0UeMwdaRTtO"
+            )
+
+            assert subscription["status"] == "active"
+            assert subscription["plan_name"].lower() == "starter"
+            assert subscription["plan_revision"] == 1
+            assert subscription["cancel_at_period_end"] is False
+
+            print("PASS: Existing Starter subscription verified")
+
+            count = db.execute(text("""
+                SELECT count(*)
+                FROM sandbox.subscription_plan_changes
+                WHERE subscription_id = :sid
+            """), {
+                "sid": subscription["subscription_id"]
+            }).scalar_one()
+
+            assert count == 0
+
+            print("PASS: No existing plan changes")
+
+            remote = stripe.Subscription.retrieve(
+                subscription["stripe_subscription_id"]
+            ).to_dict()
+
+            assert remote["livemode"] is False
+            assert remote["status"] == "active"
+            assert remote["customer"] == subscription["stripe_customer_id"]
+            assert not remote.get("pending_update")
+            assert remote["cancel_at_period_end"] is False
+            assert remote.get("cancel_at") is None
+
+            print("PASS: Stripe sandbox subscription verified")
+
+            target = dict(db.execute(text("""
+                SELECT plan_id, plan_name, price_cents,
+                       weekly_swipe_limit
+                FROM public.subscription_plans
+                WHERE lower(plan_name) = 'pro'
+                  AND is_active = true
+                  AND currency = 'usd'
+                  AND billing_interval = 'month'
+            """)).mappings().one())
+
+            assert target["price_cents"] == 2999
+            assert target["weekly_swipe_limit"] == 75
+
+            preview = service.preview_plan_change(
+                db,
+                USER_ID,
+                service.PlanChangePreviewRequest(
+                    selected_plan_id=target["plan_id"],
+                    change_timing="immediate"
+                )
+            )
+
+            assert preview["expected_amount_cents"] == 2999
+            assert preview["currency"] == "usd"
+            assert preview["expected_plan_revision"] == 1
+            assert preview["new_weekly_swipe_limit"] == 75
+
+            print("PASS: Local upgrade preview verified")
+
+            authorization = service.authorize_plan_change(
+                db,
+                USER_ID,
+                service.PlanChangeAuthorizationRequest(
+                    selected_plan_id=target["plan_id"],
+                    change_timing="immediate",
+                    expected_plan_revision=preview["expected_plan_revision"],
+                    expected_billing_period_end=preview["expected_billing_period_end"],
+                    expected_amount_cents=preview["expected_amount_cents"],
+                    expected_currency=preview["currency"],
+                    expected_weekly_swipe_limit=preview["new_weekly_swipe_limit"],
+                    idempotency_key=uuid4()
+                )
+            )
+
+            change_id = authorization["change_id"]
+
+            print("PASS: Temporary authorization created")
+
+            verified = service.verify_plan_change_invoice_preview(
+                db=db,
+                user_id=USER_ID,
+                change_id=change_id
+            )
+
+            invoice = verified["invoice_preview"]
+
+            assert invoice["amount_due_cents"] == 2999
+            assert invoice["currency"] == "usd"
+            assert invoice["proration"] is False
+
+            print("PASS: Actual Stripe invoice preview verified")
+
+            print("\nUPGRADE PREVIEW")
+            print("=" * 60)
+            print("Current plan: Starter")
+            print("Target plan: Pro")
+            print("Expected charge: $29.99")
+            print("New weekly allowance: 75")
+            print("Proration: Disabled")
+            print("Billing cycle: Immediate reset")
+
+        finally:
+
+            db.rollback()
+            print("\nTemporary database changes rolled back.")
+            print("No payment submitted.")
+
+
+if __name__ == "__main__":
+    main()

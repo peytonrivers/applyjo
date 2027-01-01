@@ -6,7 +6,12 @@ from uuid import UUID
 from datetime import datetime, timezone, timedelta
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request
+)
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -20,13 +25,67 @@ from database.database import (
     CheckoutCreationAttempts
 )
 
+from checkout_authorization import (
+    begin_checkout_authorization,
+    require_checkout_authorization,
+    verify_checkout_session_authorization,
+    verify_checkout_attempt_authorization,
+    build_authorization_response,
+    close_expired_session_authorization
+)
+
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
+# ==========================================
+# CHECKOUT REQUEST ORIGIN PROTECTION
+# ==========================================
+
+ALLOWED_CHECKOUT_ORIGINS = frozenset({
+
+    "https://applyjo.com"
+
+})
+
+
+def validate_checkout_origin(request: Request):
+
+    if request.method not in (
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+    ):
+
+        return
+
+
+    origin = request.headers.get("origin")
+
+
+    if origin not in ALLOWED_CHECKOUT_ORIGINS:
+
+        raise HTTPException(
+
+            status_code=403,
+
+            detail="Invalid checkout request origin"
+
+        )
+
 router = APIRouter(
+
     prefix="/checkout",
-    tags=["Checkout"]
+
+    tags=["Checkout"],
+
+    dependencies=[
+
+        Depends(validate_checkout_origin)
+
+    ]
+
 )
 
 
@@ -87,7 +146,159 @@ STRIPE_TEST_PRICE_IDS = {
 # ==========================================
 
 class CheckoutRequest(BaseModel):
+
     plan_id: UUID
+
+    authorization_id: UUID
+
+
+# ==========================================
+# BEGIN CHECKOUT AUTHORIZATION
+# ==========================================
+
+@router.post("/authorize")
+def authorize_checkout(
+
+    user_id: str = Depends(get_checkout_user_id),
+
+    db: Session = Depends(get_db)
+
+):
+
+    validate_checkout_environment()
+
+    try:
+
+        # ── Serialize Checkout Operations ─────
+
+        lock_checkout_user(
+
+            db=db,
+
+            user_id=user_id
+
+        )
+
+
+        # ── Check Existing Subscription ───────
+
+        check_existing_subscription(
+
+            db=db,
+
+            user_id=user_id
+
+        )
+
+        check_completed_checkout(
+
+            db=db,
+
+            user_id=user_id
+
+        )
+
+
+        refresh_open_checkout(db, user_id)
+
+        # ── Create Or Reuse Authorization ─────
+
+        authorization = begin_checkout_authorization(
+
+            db=db,
+
+            user_id=user_id,
+
+            livemode=STRIPE_LIVEMODE
+
+        )
+
+
+        # ── Prepare Response ──────────────────
+
+        response = build_authorization_response(
+
+            authorization
+
+        )
+
+
+        db.commit()
+
+        return response
+
+
+    except Exception:
+
+        db.rollback()
+
+        raise
+
+
+# ==========================================
+# RETRIEVE CHECKOUT AUTHORIZATION
+# ==========================================
+
+@router.get("/authorization/{authorization_id}")
+def get_checkout_authorization(
+
+    authorization_id: UUID,
+
+    user_id: str = Depends(get_checkout_user_id),
+
+    db: Session = Depends(get_db)
+
+):
+
+    validate_checkout_environment()
+
+    try:
+
+        lock_checkout_user(
+
+            db=db,
+
+            user_id=user_id
+
+        )
+
+
+        authorization = require_checkout_authorization(
+
+            db=db,
+
+            authorization_id=authorization_id,
+
+            user_id=user_id,
+
+            livemode=STRIPE_LIVEMODE
+
+        )
+
+
+        refresh_open_checkout(db, user_id)
+        if authorization.status != "active":
+            db.commit()
+            raise HTTPException(status_code=410, detail="Stripe checkout expired; start checkout again")
+
+        response = build_authorization_response(
+
+            authorization
+
+        )
+
+
+        db.commit()
+
+        return response
+
+
+    except Exception:
+
+        db.rollback()
+
+        raise
+
 
 
 # ==========================================
@@ -291,36 +502,105 @@ def lock_checkout_user(
 # CHECK EXISTING SUBSCRIPTIONS
 # ==========================================
 
+
 def check_existing_subscription(
+
     db: Session,
+
     user_id: str
+
 ):
 
-    existing = db.execute(
-        text("""
+    if STRIPE_MODE == "test":
+
+        query = text("""
+
             SELECT subscription_id
-            FROM public.user_subscriptions
+
+            FROM sandbox.user_subscriptions
+
             WHERE user_id = :user_id
+
             AND status IN (
+
                 'active',
+
                 'trialing',
+
                 'incomplete',
+
                 'past_due',
+
                 'unpaid',
+
                 'paused'
+
             )
-        """),
+
+        """)
+
+    elif STRIPE_MODE == "live":
+
+        query = text("""
+
+            SELECT subscription_id
+
+            FROM public.user_subscriptions
+
+            WHERE user_id = :user_id
+
+            AND status IN (
+
+                'active',
+
+                'trialing',
+
+                'incomplete',
+
+                'past_due',
+
+                'unpaid',
+
+                'paused'
+
+            )
+
+        """)
+
+    else:
+
+        raise HTTPException(
+
+            status_code=503,
+
+            detail="Invalid payment environment"
+
+        )
+
+
+    existing = db.execute(
+
+        query,
+
         {
+
             "user_id": user_id
+
         }
+
     ).first()
+
 
     if existing:
 
         raise HTTPException(
+
             status_code=409,
+
             detail="User already has a subscription"
+
         )
+
 
 
 # ==========================================
@@ -392,6 +672,9 @@ def build_stripe_session_params(
         },
 
         "subscription_data": {
+            # Immediate-change preflight deliberately supports classic billing only.
+            # Endive defaults to flexible for newly created API subscriptions.
+            **({"billing_mode": {"type": "classic"}} if STRIPE_MODE == "test" else {}),
             "metadata": {
                 "user_id": user_id,
                 "plan_id": plan_id
@@ -482,6 +765,16 @@ def synchronize_checkout_session(
         plan_id=checkout_record.plan_id
     )
 
+    if stripe_session.id != checkout_record.stripe_session_id:
+        raise HTTPException(status_code=409, detail="Stripe session ID mismatch")
+    if checkout_record.status in ("complete", "expired") and stripe_session.status != checkout_record.status:
+        raise HTTPException(status_code=409, detail="Terminal checkout state mismatch")
+
+    if stripe_session.status == "expired" and (
+        stripe_session.payment_status != "unpaid" or stripe_session.to_dict().get("subscription")
+    ):
+        raise HTTPException(status_code=409, detail="Expired checkout requires payment reconciliation")
+
     checkout_record.status = stripe_session.status
 
     checkout_record.payment_status = (
@@ -511,10 +804,17 @@ def synchronize_checkout_session(
 # ==========================================
 
 def store_checkout_session(
+
     db: Session,
+
     stripe_session,
+
     user_id: str,
-    plan_id: UUID
+
+    plan_id: UUID,
+
+    authorization_id: UUID
+
 ):
 
     verify_stripe_session(
@@ -522,6 +822,11 @@ def store_checkout_session(
         user_id=user_id,
         plan_id=plan_id
     )
+
+    if stripe_session.status == "expired" and (
+        stripe_session.payment_status != "unpaid" or stripe_session.to_dict().get("subscription")
+    ):
+        raise HTTPException(status_code=409, detail="Expired checkout requires payment reconciliation")
 
     checkout_record = CheckoutSessions(
 
@@ -532,6 +837,8 @@ def store_checkout_session(
         plan_id=plan_id,
 
         status=stripe_session.status,
+
+        authorization_id=authorization_id,
 
         payment_status=stripe_session.payment_status,
 
@@ -581,16 +888,67 @@ def get_open_checkout_session(
     ).first()
 
 
+
 # ==========================================
-# FIND UNRECONCILED COMPLETED CHECKOUT
+# CHECK UNRESOLVED COMPLETED CHECKOUTS
 # ==========================================
+
+def refresh_open_checkout(db, user_id):
+    """Refresh the existing open checkout before authorization/revalidation."""
+    record = get_open_checkout_session(db=db, user_id=user_id)
+    if record is None:
+        return
+    session = retrieve_stripe_session(record.stripe_session_id)
+    synchronize_checkout_session(record, session)
+    if session.status == "expired":
+        close_expired_session_authorization(db, record)
+    elif session.status == "complete":
+        db.commit()
+        raise HTTPException(status_code=409, detail="Checkout already completed; reconciliation required")
+    elif (session.status != "open" or session.payment_status != "unpaid"
+          or session.expires_at <= int(datetime.now(timezone.utc).timestamp())):
+        raise HTTPException(status_code=409, detail="Checkout state requires reconciliation")
+
 
 def check_completed_checkout(
+
     db: Session,
+
     user_id: str
+
 ):
 
-    completed = db.query(CheckoutSessions).filter(
+    validate_checkout_environment()
+
+
+    # ── Select Correct Billing Schema ─────────────
+
+    if STRIPE_MODE == "test":
+
+        schema = "sandbox"
+
+    elif STRIPE_MODE == "live":
+
+        schema = "public"
+
+    else:
+
+        raise HTTPException(
+
+            status_code=503,
+
+            detail="Invalid payment environment"
+
+        )
+
+
+    # ── Retrieve Completed Checkouts ──────────────
+
+    completed_checkouts = db.query(
+
+        CheckoutSessions
+
+    ).filter(
 
         CheckoutSessions.user_id == user_id,
 
@@ -598,14 +956,258 @@ def check_completed_checkout(
 
         CheckoutSessions.status == "complete"
 
-    ).first()
+    ).all()
 
-    if completed:
 
-        raise HTTPException(
-            status_code=409,
-            detail="Completed checkout requires payment reconciliation"
+    # ── Verify Each Historical Checkout ───────────
+
+    for checkout_record in completed_checkouts:
+
+        stripe_session = retrieve_stripe_session(
+
+            checkout_record.stripe_session_id
+
         )
+
+
+        verify_stripe_session(
+
+            stripe_session=stripe_session,
+
+            user_id=user_id,
+
+            plan_id=checkout_record.plan_id
+
+        )
+
+
+        session_data = stripe_session.to_dict()
+
+
+        if (
+
+            session_data.get("id")
+                != checkout_record.stripe_session_id
+
+            or session_data.get("status")
+                != "complete"
+
+        ):
+
+            raise HTTPException(
+
+                status_code=409,
+
+                detail="Checkout state requires reconciliation"
+
+            )
+
+
+        stripe_subscription_id = session_data.get(
+
+            "subscription"
+
+        )
+
+
+        if isinstance(stripe_subscription_id, dict):
+
+            stripe_subscription_id = (
+
+                stripe_subscription_id.get("id")
+
+            )
+
+
+        if (
+
+            not isinstance(stripe_subscription_id, str)
+
+            or not stripe_subscription_id.startswith("sub_")
+
+        ):
+
+            raise HTTPException(
+
+                status_code=409,
+
+                detail="Completed checkout requires payment reconciliation"
+
+            )
+
+
+        # ── Find Matching Local Subscription ──────
+
+        subscription = db.execute(
+
+            text(f"""
+
+                SELECT
+
+                    subscription_id,
+
+                    user_id,
+
+                    plan_id,
+
+                    status,
+
+                    stripe_customer_id,
+
+                    stripe_subscription_id
+
+                FROM {schema}.user_subscriptions
+
+                WHERE stripe_subscription_id =
+                    :stripe_subscription_id
+
+                AND user_id = :user_id
+
+                AND plan_id = :plan_id
+
+            """),
+
+            {
+
+                "stripe_subscription_id":
+                    stripe_subscription_id,
+
+                "user_id": user_id,
+
+                "plan_id": checkout_record.plan_id
+
+            }
+
+        ).mappings().one_or_none()
+
+
+        # ── Block Unreconciled Checkouts ──────────
+
+        if subscription is None:
+
+            raise HTTPException(
+
+                status_code=409,
+
+                detail="Completed checkout requires payment reconciliation"
+
+            )
+
+
+        # ── Require Terminal Local Status ─────────
+
+        if subscription["status"] not in (
+
+            "canceled",
+
+            "incomplete_expired"
+
+        ):
+
+            raise HTTPException(
+
+                status_code=409,
+
+                detail="Existing subscription requires resolution"
+
+            )
+
+
+        # ── Verify Authoritative Stripe Status ────
+
+        stripe_subscription = stripe_api_call(
+
+            stripe.Subscription.retrieve,
+
+            stripe_subscription_id
+
+        ).to_dict()
+
+
+        metadata = stripe_subscription.get(
+
+            "metadata"
+
+        ) or {}
+
+
+        stripe_customer_id = stripe_subscription.get(
+
+            "customer"
+
+        )
+
+        if isinstance(stripe_customer_id, dict):
+
+            stripe_customer_id = stripe_customer_id.get("id")
+
+
+        checkout_customer_id = session_data.get(
+
+            "customer"
+
+        )
+
+        if isinstance(checkout_customer_id, dict):
+
+            checkout_customer_id = checkout_customer_id.get("id")
+
+
+        # ── Verify Subscription Ownership ─────────
+
+        if (
+
+            stripe_subscription.get("id")
+                != stripe_subscription_id
+
+            or stripe_subscription.get("livemode")
+                is not STRIPE_LIVEMODE
+
+            or metadata.get("user_id")
+                != user_id
+
+            or metadata.get("plan_id")
+                != str(checkout_record.plan_id)
+
+            or not stripe_customer_id
+
+            or stripe_customer_id
+                != subscription["stripe_customer_id"]
+
+            or stripe_customer_id
+                != checkout_customer_id
+
+        ):
+
+            raise HTTPException(
+
+                status_code=409,
+
+                detail="Historical subscription verification failed"
+
+            )
+
+
+        # ── Require Verified Terminal Status ──────
+
+        if stripe_subscription.get("status") != (
+
+            subscription["status"]
+
+        ):
+
+            raise HTTPException(
+
+                status_code=409,
+
+                detail="Subscription status requires reconciliation"
+
+            )
+
+
+    # All historical completed checkouts are resolved.
+    # The customer may proceed with a new checkout.
+
 
 
 # ==========================================
@@ -659,10 +1261,17 @@ def expire_stripe_session(
 # ==========================================
 
 def create_checkout_attempt(
+
     db: Session,
+
     user_id: str,
+
     plan_id: UUID,
-    request_params: dict
+
+    request_params: dict,
+
+    authorization_id: UUID
+
 ):
 
     attempt = CheckoutCreationAttempts(
@@ -670,6 +1279,8 @@ def create_checkout_attempt(
         user_id=user_id,
 
         plan_id=plan_id,
+
+        authorization_id=authorization_id,
 
         livemode=STRIPE_LIVEMODE,
 
@@ -748,7 +1359,9 @@ def complete_checkout_attempt(
 
         user_id=attempt.user_id,
 
-        plan_id=attempt.plan_id
+        plan_id=attempt.plan_id,
+
+        authorization_id=attempt.authorization_id
     )
 
     # The Stripe session has now been saved.
@@ -765,20 +1378,42 @@ def complete_checkout_attempt(
 # BUILD CLIENT CHECKOUT RESPONSE
 # ==========================================
 
+
 def build_checkout_response(
+
     stripe_session,
-    reused: bool
+
+    reused: bool,
+
+    authorization
+
 ):
 
+    now = datetime.now(timezone.utc)
+
+
+    if authorization.status != "active":
+        raise HTTPException(status_code=410, detail="Checkout authorization is closed")
+
+    # ── Verify Stripe Session ─────────────────
+
     if (
+
         stripe_session.status != "open"
+        or stripe_session.payment_status != "unpaid"
+        or stripe_session.expires_at <= int(now.timestamp())
         or not stripe_session.client_secret
+
     ):
 
         raise HTTPException(
+
             status_code=409,
+
             detail="Checkout session is not available"
+
         )
+
 
     return {
 
@@ -790,11 +1425,22 @@ def build_checkout_response(
 
         "payment_status": stripe_session.payment_status,
 
+        "authorization_id": str(
+
+            authorization.authorization_id
+
+        ),
+
         "expires_at": stripe_session.expires_at,
+        "authorization_expires_at": None,
+
+        "stripe_expires_at": stripe_session.expires_at,
+
+        "server_time": int(now.timestamp()),
 
         "reused": reused
-    }
 
+    }
 
 # ==========================================
 # CREATE OR REUSE CHECKOUT SESSION ENDPOINT
@@ -823,6 +1469,18 @@ def create_checkout_session(
                 user_id=user_id
             )
 
+            authorization = require_checkout_authorization(
+
+                db=db,
+
+                authorization_id=data.authorization_id,
+
+                user_id=user_id,
+
+                livemode=STRIPE_LIVEMODE
+
+            )
+
             # ── Check Existing Subscription ────
 
             check_existing_subscription(
@@ -844,6 +1502,14 @@ def create_checkout_session(
 
             if pending_attempt:
 
+                verify_checkout_attempt_authorization(
+
+                    attempt=pending_attempt,
+
+                    authorization=authorization
+
+                )
+
                 checkout_record, stripe_session = (
                     complete_checkout_attempt(
                         db=db,
@@ -860,14 +1526,24 @@ def create_checkout_session(
                         detail="Checkout already completed"
                     )
 
+                if stripe_session.status == "expired":
+                    close_expired_session_authorization(db, checkout_record)
+                    db.commit()
+                    raise HTTPException(status_code=410, detail="Stripe checkout expired; start checkout again")
+
+                if stripe_session.status != "open" or stripe_session.payment_status != "unpaid":
+                    raise HTTPException(status_code=409, detail="Previous checkout requires reconciliation")
+
                 if (
                     stripe_session.status == "open"
                     and checkout_record.plan_id == data.plan_id
                 ):
+                
 
                     response = build_checkout_response(
                         stripe_session=stripe_session,
-                        reused=False
+                        reused=False,
+                        authorization=authorization
                     )
 
                     db.commit()
@@ -903,6 +1579,14 @@ def create_checkout_session(
 
             if existing_checkout:
 
+                verify_checkout_session_authorization(
+
+                    checkout_record=existing_checkout,
+
+                    authorization=authorization
+
+                )
+
                 stripe_session = retrieve_stripe_session(
                     existing_checkout.stripe_session_id
                 )
@@ -923,6 +1607,14 @@ def create_checkout_session(
                         detail="Checkout already completed"
                     )
 
+                if stripe_session.status == "expired":
+                    close_expired_session_authorization(db, existing_checkout)
+                    db.commit()
+                    raise HTTPException(status_code=410, detail="Stripe checkout expired; start checkout again")
+
+                if stripe_session.status != "open" or stripe_session.payment_status != "unpaid":
+                    raise HTTPException(status_code=409, detail="Previous checkout requires reconciliation")
+
                 # ── Reuse Same Subscription Plan
 
                 if (
@@ -932,7 +1624,8 @@ def create_checkout_session(
 
                     response = build_checkout_response(
                         stripe_session=stripe_session,
-                        reused=True
+                        reused=True,
+                        authorization=authorization
                     )
 
                     db.commit()
@@ -972,6 +1665,7 @@ def create_checkout_session(
 
                 db.flush()
 
+
             # ── Prepare New Stripe Request ─────
 
             request_params = build_stripe_session_params(
@@ -992,6 +1686,8 @@ def create_checkout_session(
                 db=db,
 
                 user_id=user_id,
+
+                authorization_id=authorization.authorization_id,
 
                 plan_id=plan["plan_id"],
 
@@ -1076,6 +1772,9 @@ def get_checkout_session(
             stripe_session=stripe_session
         )
 
+        if stripe_session.status == "expired":
+            close_expired_session_authorization(db, checkout_record)
+
         response = {
 
             "session_id": stripe_session.id,
@@ -1151,6 +1850,9 @@ def expire_checkout_session(
                 checkout_record=checkout_record,
                 stripe_session=stripe_session
             )
+
+        if stripe_session.status == "expired":
+            close_expired_session_authorization(db, checkout_record)
 
         response = {
 

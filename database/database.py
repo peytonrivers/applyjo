@@ -15,7 +15,7 @@ load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-engine = create_engine(url=DATABASE_URL, echo=True, pool_pre_ping=True)
+engine = create_engine(url=DATABASE_URL, echo=False, pool_pre_ping=True, hide_parameters=True)
 
 Session = sessionmaker(bind=engine, autocommit=False)
 
@@ -559,6 +559,8 @@ class ApplicationQueue(Base):
 class Payments(Base):
     __tablename__ = "payments"
 
+    plan_revision = Column(Integer, nullable=False, server_default="1")
+
     # ── Payment Information ─────────────────────────
     payment_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
     subscription_id = Column(UUID(as_uuid=True), ForeignKey("user_subscriptions.subscription_id"), nullable=False, index=True)
@@ -664,6 +666,9 @@ class SubscriptionPlans(Base):
 class UserSubscriptions(Base):
     __tablename__ = "user_subscriptions"
 
+    plan_revision = Column(Integer, nullable=False, server_default="1")
+    allowance_anchor_at = Column(DateTime(timezone=True), nullable=True)
+
     # ── Subscription Information ────────────────────
     subscription_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
     user_id = Column(String, ForeignKey("users.user_id"), nullable=False, index=True)
@@ -680,6 +685,7 @@ class UserSubscriptions(Base):
     # ── Billing Period ──────────────────────────────
     billing_period_start = Column(DateTime(timezone=True), nullable=True)
     billing_period_end = Column(DateTime(timezone=True), nullable=True)
+    paid_through = Column(DateTime(timezone=True),nullable=True)
 
     # ── Subscription History ────────────────────────
     started_at = Column(DateTime(timezone=True), nullable=True)
@@ -700,6 +706,10 @@ class UserSubscriptions(Base):
 class UserApplicationAllowances(Base):
     __tablename__ = "user_application_allowances"
 
+    # ── Subscription Plan Revision ─────────────────
+    plan_revision = Column(Integer, nullable=False, server_default="1")
+    retired_at = Column(DateTime(timezone=True), nullable=True)
+
     # ── Allowance Information ────────────────────────
     allowance_id = Column(UUID(as_uuid=True), primary_key=True, nullable=False, server_default=func.gen_random_uuid())
     subscription_id = Column(UUID(as_uuid=True), ForeignKey("user_subscriptions.subscription_id"), nullable=False)
@@ -719,7 +729,7 @@ class UserApplicationAllowances(Base):
 
     # ── Database Constraints ────────────────────────
     __table_args__ = (
-        UniqueConstraint("subscription_id", "period_start"),
+        UniqueConstraint("subscription_id", "plan_revision", "period_start"),
         CheckConstraint("weekly_swipe_limit > 0"),
         CheckConstraint("swipes_used >= 0"),
         CheckConstraint("swipes_refunded >= 0"),
@@ -791,6 +801,11 @@ class CheckoutCreationAttempts(Base):
         nullable=False
     )
 
+    authorization_id = Column(
+        UUID(as_uuid=True),
+        nullable=True
+    )
+
     plan_id = Column(
         UUID(as_uuid=True),
         ForeignKey("subscription_plans.plan_id"),
@@ -819,6 +834,21 @@ class CheckoutCreationAttempts(Base):
             "livemode",
             name="checkout_creation_attempts_user_mode_key"
         ),
+
+    ForeignKeyConstraint(
+        [
+            "authorization_id",
+            "user_id",
+            "livemode"
+        ],
+        [
+            "checkout_authorizations.authorization_id",
+            "checkout_authorizations.user_id",
+            "checkout_authorizations.livemode"
+        ],
+        name="checkout_attempt_authorization_fkey"
+    ),
+
     )
 
 class CheckoutSessions(Base):
@@ -837,6 +867,11 @@ class CheckoutSessions(Base):
         Text,
         nullable=False,
         unique=True
+    )
+
+    authorization_id = Column(
+        UUID(as_uuid=True),
+        nullable=True
     )
 
     # ── User and Subscription Plan ────────────────
@@ -948,8 +983,151 @@ class CheckoutSessions(Base):
             unique=True,
             postgresql_where=text("status = 'open'")
         ),
+
+        ForeignKeyConstraint(
+            [
+                "authorization_id",
+                "user_id",
+                "livemode"
+            ],
+            [
+                "checkout_authorizations.authorization_id",
+                "checkout_authorizations.user_id",
+                "checkout_authorizations.livemode"
+            ],
+            name="checkout_session_authorization_fkey"
+        ),
+
+        Index(
+            "idx_checkout_session_authorization",
+            "authorization_id"
+        ),
     )
 
+
+class CheckoutAuthorizations(Base):
+
+    __tablename__ = "checkout_authorizations"
+
+    # ── Authorization Information ─────────────────
+
+    authorization_id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        nullable=False,
+        server_default=func.gen_random_uuid()
+    )
+
+    user_id = Column(
+        String,
+        ForeignKey("users.user_id"),
+        nullable=False
+    )
+
+    livemode = Column(
+        Boolean,
+        nullable=False
+    )
+
+    status = Column(
+        Text,
+        nullable=False,
+        server_default="active"
+    )
+
+
+    # ── Authorization Lifecycle ───────────────────
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    closed_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
+
+
+    # ── Database Constraints ───────────────────────
+
+    __table_args__ = (
+
+        CheckConstraint(
+            """
+            status IN (
+                'active',
+                'expired',
+                'completed',
+                'canceled'
+            )
+            """,
+            name="checkout_authorization_status_check"
+        ),
+
+        CheckConstraint(
+            """
+            expires_at IS NULL OR expires_at > created_at
+            """,
+            name="checkout_authorization_duration_check"
+        ),
+
+        CheckConstraint(
+            """
+            (
+                status = 'active'
+                AND closed_at IS NULL
+            )
+            OR
+            (
+                status <> 'active'
+                AND closed_at IS NOT NULL
+            )
+            """,
+            name="checkout_authorization_closed_check"
+        ),
+
+        UniqueConstraint(
+            "authorization_id",
+            "user_id",
+            "livemode",
+            name="checkout_authorization_owner_key"
+        ),
+
+
+        # ── Database Indexes ───────────────────────
+
+        Index(
+            "idx_checkout_authorization_single_active",
+            "user_id",
+            "livemode",
+            unique=True,
+            postgresql_where=text(
+                "status = 'active'"
+            )
+        ),
+
+
+        Index(
+            "idx_checkout_authorization_user_history",
+            user_id,
+            livemode,
+            created_at.desc()
+        ),
+
+    )
 
 class StripeWebhookEvents(Base):
 
@@ -971,6 +1149,11 @@ class StripeWebhookEvents(Base):
     stripe_object_id = Column(
         Text,
         nullable=False
+    )
+
+    financial_charge_id = Column(
+        Text,
+        nullable=True
     )
 
     # ── Stripe Environment ─────────────────────────
@@ -1016,6 +1199,11 @@ class StripeWebhookEvents(Base):
         nullable=False,
         server_default="0"
     )
+    next_attempt_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now()
+    )
 
     last_error = Column(
         Text,
@@ -1042,6 +1230,15 @@ class StripeWebhookEvents(Base):
             received_at,
             postgresql_where=status.in_(
                 ["pending", "failed"]
+            )
+        ),
+        Index(
+            "idx_stripe_webhook_retry_queue",
+            "livemode",
+            "next_attempt_at",
+            "received_at",
+            postgresql_where=text(
+                "status IN ('pending', 'failed')"
             )
         ),
 
