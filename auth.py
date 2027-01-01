@@ -14,7 +14,7 @@ from fastapi import (
 )
 
 from fastapi.responses import RedirectResponse, JSONResponse
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
@@ -41,6 +41,44 @@ GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 ACCOUNT_ROUTER_CONTINUATION_URL = os.environ["ACCOUNT_ROUTER_CONTINUATION_URL"]
 REDIRECT_URI = os.getenv("REDIRECT_URI")
 FRONTEND_URL = os.getenv("FRONTEND_URL")
+
+
+def normalize_frontend_origin(value):
+
+    value = (value or "").strip()
+    parsed = urlsplit(value)
+
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or "*" in value
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise RuntimeError(
+            "Invalid frontend origin configuration."
+        )
+
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+ALLOWED_FRONTEND_ORIGINS = frozenset(
+    normalize_frontend_origin(origin)
+    for origin in os.getenv(
+        "ALLOWED_FRONTEND_ORIGINS",
+        "https://applyjo.com,https://www.applyjo.com"
+    ).split(",")
+    if origin.strip()
+)
+
+if normalize_frontend_origin(FRONTEND_URL) not in ALLOWED_FRONTEND_ORIGINS:
+    raise RuntimeError(
+        "FRONTEND_URL must be an allowed frontend origin."
+    )
+
 
 # ── Legacy Authentication ───────────────────────
 

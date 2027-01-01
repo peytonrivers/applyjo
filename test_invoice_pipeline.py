@@ -1332,7 +1332,7 @@ def run_tests():
     assert payments[0]["financial_access_blocked"] is True
     assert payments[0]["refunded_amount_cents"] == 500
     with database_session() as db:
-        assert worker.ensure_sandbox_weekly_allowance(
+        assert worker.ensure_mode_weekly_allowance(
             db, local_subscription_id, now=worker.utc_now()
         ) is None
 

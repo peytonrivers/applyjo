@@ -4,7 +4,7 @@ import logging
 import stripe
 
 from uuid import UUID
-from sqlalchemy import text
+from payment_environment import billing_text as text
 from sqlalchemy.orm import Session
 
 from checkout import (
@@ -22,7 +22,7 @@ from checkout import (
 from subscription_service import (
     utc_now,
     stripe_timestamp,
-    ensure_sandbox_weekly_allowance
+    ensure_mode_weekly_allowance
 )
 
 from database.database import (
@@ -84,22 +84,7 @@ class ReconciliationError(Exception):
 # ============================================================
 
 def validate_worker_environment():
-
     validate_checkout_environment()
-
-    if STRIPE_MODE != "test" or STRIPE_LIVEMODE:
-
-        raise ReconciliationError(
-            "Live subscription processing is disabled"
-        )
-
-    if not stripe.api_key.startswith(
-        ("sk_test_", "rk_test_")
-    ):
-
-        raise ReconciliationError(
-            "Invalid Stripe sandbox API key"
-        )
 
 
 # ============================================================
@@ -120,16 +105,13 @@ def get_stripe_object_id(value):
 
 
 # ============================================================
-# VERIFY SANDBOX RESOURCE
+# VERIFY CONFIGURED STRIPE RESOURCE
 # ============================================================
 
 def verify_sandbox_resource(resource):
-
-    if resource.get("livemode") is not False:
-
-        raise ReconciliationError(
-            "Live Stripe resources are not accepted"
-        )
+    # Historical function name retained for existing callers and tests.
+    if resource.get("livemode") is not STRIPE_LIVEMODE:
+        raise ReconciliationError("Stripe resource environment mismatch")
 
 
 # ============================================================
@@ -541,7 +523,7 @@ def verify_subscription_checkout(
 
         CheckoutSessions.plan_id == plan_id,
 
-        CheckoutSessions.livemode.is_(False)
+        CheckoutSessions.livemode.is_(STRIPE_LIVEMODE)
 
     ).with_for_update().one_or_none()
 
@@ -773,7 +755,7 @@ def verify_subscription_ownership(
 
                 billing_period_end
 
-            FROM sandbox.user_subscriptions
+            FROM __BILLING_SCHEMA__.user_subscriptions
 
             WHERE stripe_subscription_id =
                 :stripe_subscription_id
@@ -1281,7 +1263,7 @@ def persist_verified_paid_invoice(
 
         text("""
 
-            INSERT INTO sandbox.payments (
+            INSERT INTO __BILLING_SCHEMA__.payments (
 
                 subscription_id,
 
@@ -1493,7 +1475,7 @@ def persist_verified_paid_invoice(
 
             SELECT stripe_charge_id
 
-            FROM sandbox.payments
+            FROM __BILLING_SCHEMA__.payments
 
             WHERE payment_id = :payment_id
 
@@ -1650,7 +1632,7 @@ def reconcile_paid_invoice(
 
         text("""
 
-            UPDATE sandbox.user_subscriptions
+            UPDATE __BILLING_SCHEMA__.user_subscriptions
 
             SET
 
@@ -1877,7 +1859,7 @@ def reconcile_failed_invoice(
 
         text("""
 
-            INSERT INTO sandbox.payments (
+            INSERT INTO __BILLING_SCHEMA__.payments (
 
                 subscription_id,
 
@@ -2006,7 +1988,7 @@ def reconcile_failed_invoice(
 
                     status
 
-                FROM sandbox.payments
+                FROM __BILLING_SCHEMA__.payments
 
                 WHERE stripe_invoice_id =
                     :stripe_invoice_id
@@ -2199,7 +2181,7 @@ def reconcile_invoice_event(
 
                     SELECT 1
 
-                    FROM sandbox.subscription_plan_changes
+                    FROM __BILLING_SCHEMA__.subscription_plan_changes
 
                     WHERE subscription_id = :subscription_id
 
@@ -2311,7 +2293,7 @@ def reconcile_invoice_event(
 
     # ── Ensure Current Weekly Application Allowance ─
 
-    allowance = ensure_sandbox_weekly_allowance(
+    allowance = ensure_mode_weekly_allowance(
 
         db=db,
 
@@ -2364,7 +2346,7 @@ def reconcile_invoice_event(
 
 
 # ============================================================
-# RECONCILE SANDBOX SUBSCRIPTION
+# RECONCILE CONFIGURED SUBSCRIPTION
 # ============================================================
 
 def reconcile_subscription(
@@ -2451,13 +2433,13 @@ def reconcile_subscription(
     )
 
 
-    # ── Insert Or Update Sandbox Subscription ────
+    # ── Insert Or Update Configured Subscription ────
 
     result = db.execute(
 
         text("""
 
-            INSERT INTO sandbox.user_subscriptions (
+            INSERT INTO __BILLING_SCHEMA__.user_subscriptions (
 
                 user_id,
 
@@ -2801,7 +2783,7 @@ def resolve_subscription_started_at(
 
                 plan_id
 
-            FROM sandbox.user_subscriptions
+            FROM __BILLING_SCHEMA__.user_subscriptions
 
             WHERE subscription_id = :subscription_id
 
@@ -3411,7 +3393,7 @@ def reconcile_subscription_event(
     db.flush()
 
 
-    allowance = ensure_sandbox_weekly_allowance(
+    allowance = ensure_mode_weekly_allowance(
 
         db=db,
 
@@ -3463,10 +3445,10 @@ def reconcile_checkout_event(
     validate_worker_environment()
 
 
-    if not stripe_session_id.startswith("cs_test_"):
+    if not stripe_session_id.startswith(f"cs_{STRIPE_MODE}_"):
 
         raise ReconciliationError(
-            "Invalid sandbox Checkout Session ID"
+            "Invalid Checkout Session environment"
         )
 
 
@@ -3481,7 +3463,7 @@ def reconcile_checkout_event(
         CheckoutSessions.stripe_session_id
             == stripe_session_id,
 
-        CheckoutSessions.livemode.is_(False)
+        CheckoutSessions.livemode.is_(STRIPE_LIVEMODE)
 
     ).one_or_none()
 
@@ -3518,7 +3500,7 @@ def reconcile_checkout_event(
 
         CheckoutSessions.user_id == user_id,
 
-        CheckoutSessions.livemode.is_(False)
+        CheckoutSessions.livemode.is_(STRIPE_LIVEMODE)
 
     ).populate_existing().with_for_update().one_or_none()
 
@@ -3591,7 +3573,7 @@ def reconcile_checkout_event(
             CheckoutAuthorizations.user_id
                 == user_id,
 
-            CheckoutAuthorizations.livemode.is_(False)
+            CheckoutAuthorizations.livemode.is_(STRIPE_LIVEMODE)
 
         ).with_for_update().one_or_none()
 
@@ -3713,7 +3695,7 @@ def dispatch_webhook_event(
     validate_worker_environment()
 
 
-    if event.livemode is not False:
+    if event.livemode is not STRIPE_LIVEMODE:
 
         raise ReconciliationError(
             "Live webhook event rejected"
@@ -3837,7 +3819,7 @@ def get_next_webhook_event(
 
     ).filter(
 
-        StripeWebhookEvents.livemode.is_(False),
+        StripeWebhookEvents.livemode.is_(STRIPE_LIVEMODE),
 
         StripeWebhookEvents.status.in_(
 
@@ -4220,7 +4202,7 @@ def resolve_payment_plan_revision(
 
                 stripe_subscription_id
 
-            FROM sandbox.user_subscriptions
+            FROM __BILLING_SCHEMA__.user_subscriptions
 
             WHERE subscription_id = :subscription_id
 
@@ -4274,7 +4256,7 @@ def resolve_payment_plan_revision(
 
                 plan_revision
 
-            FROM sandbox.payments
+            FROM __BILLING_SCHEMA__.payments
 
             WHERE stripe_invoice_id = :stripe_invoice_id
 
@@ -4389,9 +4371,9 @@ def verify_subscription_plan_history(
 
                 p.currency AS payment_currency
 
-            FROM sandbox.subscription_plan_changes AS c
+            FROM __BILLING_SCHEMA__.subscription_plan_changes AS c
 
-            LEFT JOIN sandbox.payments AS p
+            LEFT JOIN __BILLING_SCHEMA__.payments AS p
 
                 ON p.payment_id = c.payment_id
 
@@ -4544,9 +4526,9 @@ def verify_plan_change_invoice(
 
             SELECT s.user_id
 
-            FROM sandbox.subscription_plan_changes AS c
+            FROM __BILLING_SCHEMA__.subscription_plan_changes AS c
 
-            JOIN sandbox.user_subscriptions AS s
+            JOIN __BILLING_SCHEMA__.user_subscriptions AS s
 
                 ON s.subscription_id = c.subscription_id
 
@@ -4584,9 +4566,9 @@ def verify_plan_change_invoice(
 
             SELECT s.*
 
-            FROM sandbox.user_subscriptions AS s
+            FROM __BILLING_SCHEMA__.user_subscriptions AS s
 
-            JOIN sandbox.subscription_plan_changes AS c
+            JOIN __BILLING_SCHEMA__.subscription_plan_changes AS c
 
                 ON c.subscription_id = s.subscription_id
 
@@ -4617,7 +4599,7 @@ def verify_plan_change_invoice(
 
             SELECT *
 
-            FROM sandbox.subscription_plan_changes
+            FROM __BILLING_SCHEMA__.subscription_plan_changes
 
             WHERE change_id = :change_id
 
@@ -5084,9 +5066,9 @@ def reconcile_plan_change_invoice(
 
             SELECT s.user_id
 
-            FROM sandbox.subscription_plan_changes AS c
+            FROM __BILLING_SCHEMA__.subscription_plan_changes AS c
 
-            JOIN sandbox.user_subscriptions AS s
+            JOIN __BILLING_SCHEMA__.user_subscriptions AS s
 
                 ON s.subscription_id = c.subscription_id
 
@@ -5124,9 +5106,9 @@ def reconcile_plan_change_invoice(
 
             SELECT s.subscription_id
 
-            FROM sandbox.user_subscriptions AS s
+            FROM __BILLING_SCHEMA__.user_subscriptions AS s
 
-            JOIN sandbox.subscription_plan_changes AS c
+            JOIN __BILLING_SCHEMA__.subscription_plan_changes AS c
 
                 ON s.subscription_id = c.subscription_id
 
@@ -5152,7 +5134,7 @@ def reconcile_plan_change_invoice(
 
             SELECT *
 
-            FROM sandbox.subscription_plan_changes
+            FROM __BILLING_SCHEMA__.subscription_plan_changes
 
             WHERE change_id = :change_id
 
@@ -5196,7 +5178,7 @@ def reconcile_plan_change_invoice(
 
                 SELECT payment_id
 
-                FROM sandbox.payments
+                FROM __BILLING_SCHEMA__.payments
 
                 WHERE payment_id = :payment_id
 
@@ -5414,7 +5396,7 @@ def reconcile_plan_change_invoice(
 
                 plan_revision
 
-            FROM sandbox.payments
+            FROM __BILLING_SCHEMA__.payments
 
             WHERE payment_id = :payment_id
 
@@ -5606,7 +5588,7 @@ def resolve_ordinary_invoice_ownership(
 
                 currency
 
-            FROM sandbox.payments
+            FROM __BILLING_SCHEMA__.payments
 
             WHERE stripe_invoice_id = :stripe_invoice_id
 
@@ -5694,7 +5676,7 @@ def resolve_ordinary_invoice_ownership(
 
                 SELECT to_plan_id
 
-                FROM sandbox.subscription_plan_changes
+                FROM __BILLING_SCHEMA__.subscription_plan_changes
 
                 WHERE subscription_id = :subscription_id
 
@@ -5834,9 +5816,9 @@ def resolve_ordinary_invoice_ownership(
 
                 SELECT p.billing_period_start
 
-                FROM sandbox.subscription_plan_changes AS c
+                FROM __BILLING_SCHEMA__.subscription_plan_changes AS c
 
-                JOIN sandbox.payments AS p
+                JOIN __BILLING_SCHEMA__.payments AS p
 
                     ON p.payment_id = c.payment_id
 
@@ -5958,9 +5940,9 @@ def resolve_plan_change_invoice(
 
                 s.stripe_customer_id
 
-            FROM sandbox.subscription_plan_changes AS c
+            FROM __BILLING_SCHEMA__.subscription_plan_changes AS c
 
-            JOIN sandbox.user_subscriptions AS s
+            JOIN __BILLING_SCHEMA__.user_subscriptions AS s
 
                 ON s.subscription_id = c.subscription_id
 
@@ -6093,7 +6075,7 @@ def coordinate_subscription_plan_change(
 
             SELECT user_id
 
-            FROM sandbox.user_subscriptions
+            FROM __BILLING_SCHEMA__.user_subscriptions
 
             WHERE stripe_subscription_id =
                 :stripe_subscription_id
@@ -6126,7 +6108,7 @@ def coordinate_subscription_plan_change(
 
             SELECT *
 
-            FROM sandbox.user_subscriptions
+            FROM __BILLING_SCHEMA__.user_subscriptions
 
             WHERE stripe_subscription_id =
                 :stripe_subscription_id
@@ -6152,7 +6134,7 @@ def coordinate_subscription_plan_change(
 
             SELECT *
 
-            FROM sandbox.subscription_plan_changes
+            FROM __BILLING_SCHEMA__.subscription_plan_changes
 
             WHERE subscription_id = :subscription_id
 
@@ -6235,7 +6217,7 @@ def coordinate_subscription_plan_change(
             )
 
         stripe_invoice_id = db.execute(text("""
-            SELECT stripe_invoice_id FROM sandbox.subscription_plan_changes
+            SELECT stripe_invoice_id FROM __BILLING_SCHEMA__.subscription_plan_changes
             WHERE change_id=:change_id
         """), {"change_id": change["change_id"]}).scalar_one()
         if not stripe_invoice_id:
@@ -6362,9 +6344,9 @@ def recover_expired_plan_change(
 
             SELECT s.user_id
 
-            FROM sandbox.subscription_plan_changes AS c
+            FROM __BILLING_SCHEMA__.subscription_plan_changes AS c
 
-            JOIN sandbox.user_subscriptions AS s
+            JOIN __BILLING_SCHEMA__.user_subscriptions AS s
 
                 ON s.subscription_id = c.subscription_id
 
@@ -6396,9 +6378,9 @@ def recover_expired_plan_change(
 
             SELECT s.*
 
-            FROM sandbox.user_subscriptions AS s
+            FROM __BILLING_SCHEMA__.user_subscriptions AS s
 
-            JOIN sandbox.subscription_plan_changes AS c
+            JOIN __BILLING_SCHEMA__.subscription_plan_changes AS c
 
                 ON c.subscription_id = s.subscription_id
 
@@ -6428,7 +6410,7 @@ def recover_expired_plan_change(
 
             SELECT *
 
-            FROM sandbox.subscription_plan_changes
+            FROM __BILLING_SCHEMA__.subscription_plan_changes
 
             WHERE change_id = :change_id
 
@@ -6655,7 +6637,7 @@ def recover_expired_plan_change(
 
             SELECT *
 
-            FROM sandbox.payments
+            FROM __BILLING_SCHEMA__.payments
 
             WHERE stripe_invoice_id = :stripe_invoice_id
 
@@ -6698,7 +6680,7 @@ def recover_expired_plan_change(
     expired = db.execute(
         text("""
 
-            UPDATE sandbox.subscription_plan_changes
+            UPDATE __BILLING_SCHEMA__.subscription_plan_changes
 
             SET
 
@@ -6858,11 +6840,11 @@ def verify_scheduled_phase_evidence(change, local, subscription, invoice,
 
 def verify_scheduled_renewal_evidence(db, change, local, subscription, invoice,
                                       current_plan, target_plan, period_start, period_end):
-    operations = db.execute(text("""SELECT * FROM sandbox.subscription_schedule_operations
+    operations = db.execute(text("""SELECT * FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id=:cid AND operation_type='configure_schedule' FOR UPDATE"""),
         {'cid':change['change_id']}).mappings().all()
     scheduled_assert(len(operations)==1, 'Exactly one configuration journal required.')
-    creation = db.execute(text("""SELECT * FROM sandbox.subscription_schedule_operations
+    creation = db.execute(text("""SELECT * FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id=:cid AND operation_type='create_schedule' FOR UPDATE"""),
         {'cid':change['change_id']}).mappings().all()
     scheduled_assert(len(creation)==1 and creation[0]['status']=='succeeded'
@@ -6884,14 +6866,14 @@ def verify_scheduled_renewal_evidence(db, change, local, subscription, invoice,
 def associate_scheduled_renewal_invoice(db, invoice):
     """Bind only an independently verified invoice; never trust event payload alone."""
     sid = get_invoice_subscription_id(invoice)
-    user = db.execute(text('SELECT user_id FROM sandbox.user_subscriptions WHERE stripe_subscription_id=:sid'),
+    user = db.execute(text('SELECT user_id FROM __BILLING_SCHEMA__.user_subscriptions WHERE stripe_subscription_id=:sid'),
                       {'sid':sid}).scalar_one_or_none()
     if user is None:
         return False
     lock_checkout_user(db=db,user_id=user)
-    local = db.execute(text('SELECT * FROM sandbox.user_subscriptions WHERE stripe_subscription_id=:sid AND user_id=:uid FOR UPDATE'),
+    local = db.execute(text('SELECT * FROM __BILLING_SCHEMA__.user_subscriptions WHERE stripe_subscription_id=:sid AND user_id=:uid FOR UPDATE'),
                        {'sid':sid,'uid':user}).mappings().one()
-    change = db.execute(text("""SELECT * FROM sandbox.subscription_plan_changes WHERE subscription_id=:sid
+    change = db.execute(text("""SELECT * FROM __BILLING_SCHEMA__.subscription_plan_changes WHERE subscription_id=:sid
         AND change_timing='at_renewal' AND status IN ('processing','scheduled','awaiting_payment') FOR UPDATE"""),
         {'sid':local['subscription_id']}).mappings().one_or_none()
     if change is None:
@@ -6904,7 +6886,7 @@ def associate_scheduled_renewal_invoice(db, invoice):
     verified = verify_plan_change_invoice(db,change['change_id'],iid,allow_unbound_scheduled=True)
     scheduled_assert(verified['subscription_id']==local['subscription_id'] and verified['invoice']['id']==iid,
                      'Verified scheduled invoice association mismatch.')
-    bound = db.execute(text("""UPDATE sandbox.subscription_plan_changes SET stripe_invoice_id=:iid,
+    bound = db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_plan_changes SET stripe_invoice_id=:iid,
         status='awaiting_payment', updated_at=clock_timestamp() WHERE change_id=:cid
         AND stripe_invoice_id IS NULL AND status='scheduled' RETURNING change_id"""),
         {'iid':iid,'cid':change['change_id']}).scalar_one_or_none()

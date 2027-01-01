@@ -1,9 +1,9 @@
-"""Sandbox immediate plan changes: owned status, evidence-based recovery and SCA.
+"""Mode-aware immediate plan changes: owned status, evidence-based recovery and SCA.
 No Stripe mutation in this module; only the existing prepared executor can charge.
 """
 import os
 from fastapi import HTTPException
-from sqlalchemy import text
+from payment_environment import billing_text as text, STRIPE_LIVEMODE
 import stripe
 import checkout
 import plan_change_service as service
@@ -14,13 +14,13 @@ def owned_change(db, user_id, change_id):
     checkout.validate_checkout_environment()
     service.get_plan_change_schema()
     worker.lock_checkout_user(db=db, user_id=user_id)
-    sub = db.execute(text('''SELECT s.* FROM sandbox.user_subscriptions s
-        JOIN sandbox.subscription_plan_changes c ON c.subscription_id=s.subscription_id
+    sub = db.execute(text('''SELECT s.* FROM __BILLING_SCHEMA__.user_subscriptions s
+        JOIN __BILLING_SCHEMA__.subscription_plan_changes c ON c.subscription_id=s.subscription_id
         WHERE c.change_id=:cid AND s.user_id=:uid FOR UPDATE OF s'''),
         dict(cid=change_id,uid=user_id)).mappings().one_or_none()
     if sub is None:
         raise HTTPException(404, 'Plan change not found.')
-    c = db.execute(text('''SELECT * FROM sandbox.subscription_plan_changes
+    c = db.execute(text('''SELECT * FROM __BILLING_SCHEMA__.subscription_plan_changes
         WHERE change_id=:cid AND subscription_id=:sid FOR UPDATE'''),
         dict(cid=change_id,sid=sub['subscription_id'])).mappings().one()
     if c['change_timing'] != 'immediate':
@@ -39,7 +39,7 @@ def public_state(c, sub, now):
                 requires_recovery=status=='processing' and not c['stripe_invoice_id'],
                 requires_reconciliation=status=='awaiting_payment',
                 can_retry=False, can_confirm=status=='pending' and not expired and os.getenv(
-                    'STRIPE_PLAN_CHANGE_EXECUTION_ENABLED','false').lower()=='true',
+                    'STRIPE_PLAN_CHANGE_EXECUTION_ENABLED',"true").lower()=='true',
                 can_cancel=status=='pending' and not expired, payment_action=None)
 
 
@@ -53,14 +53,14 @@ def match_event(event, c, s, latest, low, high):
     req=event.get('request') or {}
     obj=(event.get('data') or {}).get('object') or {}
     created=event.get('created')
-    return (event.get('livemode') is False and event.get('type')=='invoice.created'
+    return (event.get('livemode') is STRIPE_LIVEMODE and event.get('type')=='invoice.created'
             and event.get('api_version')==c['stripe_api_version']
             and event.get('object')=='event' and not event.get('account')
             and isinstance(event.get('id'),str) and event['id'].startswith('evt_')
             and isinstance(req,dict) and req.get('idempotency_key')==c['stripe_operation_key']
             and isinstance(req.get('id'),str) and req['id'].startswith('req_')
             and type(created) is int and low<=created<=high
-            and obj.get('object')=='invoice' and obj.get('livemode') is False
+            and obj.get('object')=='invoice' and obj.get('livemode') is STRIPE_LIVEMODE
             and obj.get('id')==latest and obj.get('billing_reason')=='subscription_update'
             and worker.get_invoice_subscription_id(obj)==s['stripe_subscription_id']
             and worker.get_stripe_object_id(obj.get('customer'))==s['stripe_customer_id'])
@@ -143,7 +143,7 @@ def payment_action(db,c,s,invoice):
     """Expose an existing intent secret only for the authenticated, verified open invoice.
     Never create a PaymentIntent, confirm it, or charge a card here.
     """
-    if os.getenv('STRIPE_PLAN_CHANGE_EXECUTION_ENABLED','false').lower()!='true':
+    if os.getenv('STRIPE_PLAN_CHANGE_EXECUTION_ENABLED',"true").lower()!='true':
         return {'type':'disabled'}
     if c['stripe_api_version']!=stripe.api_version or not c['stripe_request_params']:
         raise HTTPException(409,'Payment operation requires review.')
@@ -232,7 +232,7 @@ def recheck_prepared_operation(db,user_id,operation):
     Caller retains locks through the one initial Stripe request and invoice association.
     The initial operation row must already be committed by the caller.
     """
-    from subscription_service import is_subscription_eligible, has_unresolved_sandbox_financial_events
+    from subscription_service import is_subscription_eligible, has_unresolved_mode_financial_events
     c,s=owned_change(db,user_id,operation['change_id'])
     now=db.execute(text('SELECT clock_timestamp()')).scalar_one()
     if (c['status']!='processing' or c['stripe_invoice_id'] is not None
@@ -250,21 +250,21 @@ def recheck_prepared_operation(db,user_id,operation):
         if c[key]!=operation[key]:
             raise HTTPException(409,'Prepared operation changed; recovery required.')
     # Verify old revision coverage without the intentional processing-state credit freeze.
-    funded=db.execute(text('''SELECT EXISTS (SELECT 1 FROM sandbox.payments p
+    funded=db.execute(text('''SELECT EXISTS (SELECT 1 FROM __BILLING_SCHEMA__.payments p
         WHERE p.subscription_id=:sid AND p.plan_revision=:rev AND p.status='succeeded'
         AND p.financial_access_blocked=false AND p.financial_verified_at IS NOT NULL
         AND p.refunded_amount_cents=0 AND p.paid_at IS NOT NULL AND p.paid_at<=:now
         AND p.stripe_payment_intent_id IS NOT NULL AND p.stripe_charge_id IS NOT NULL
         AND p.billing_period_start<=:now AND p.billing_period_end>:now)'''),
         dict(sid=s['subscription_id'],rev=s['plan_revision'],now=now)).scalar_one()
-    if not funded or has_unresolved_sandbox_financial_events(db,s['subscription_id']):
+    if not funded or has_unresolved_mode_financial_events(db,s['subscription_id']):
         raise HTTPException(409,'Financial eligibility changed; recovery required.')
-    target=db.execute(text('''SELECT plan_id,plan_name,price_cents,currency,billing_interval,weekly_swipe_limit
+    target=db.execute(text('''SELECT plan_id,plan_name,stripe_price_id,price_cents,currency,billing_interval,weekly_swipe_limit
         FROM public.subscription_plans WHERE plan_id=:pid AND is_active=true FOR SHARE'''),
         dict(pid=c['to_plan_id'])).mappings().one_or_none()
     if (target is None or target['price_cents']!=c['expected_amount_cents'] or target['currency']!=c['currency']
         or target['billing_interval']!='month' or target['weekly_swipe_limit']!=c['new_weekly_swipe_limit']
-        or checkout.STRIPE_TEST_PRICE_IDS.get(target['plan_name'])!=c['target_stripe_price_id']):
+        or checkout.get_stripe_price_id(target)!=c['target_stripe_price_id']):
         raise HTTPException(409,'Authorized price changed; recovery required.')
     configuration=service.verify_stripe_plan_change_configuration(db,user_id,c['change_id'],
         _prepared_validation=dict(change=c,subscription=s,target_plan=dict(target)))
@@ -280,7 +280,7 @@ def recheck_prepared_operation(db,user_id,operation):
         or now>=c['authorization_expires_at'] or now>=c['expected_billing_period_end']
         or not 0<=(now-c['stripe_operation_started_at']).total_seconds()<=60
         or not is_subscription_eligible(s,now)
-        or has_unresolved_sandbox_financial_events(db,s['subscription_id'])):
+        or has_unresolved_mode_financial_events(db,s['subscription_id'])):
         raise HTTPException(409,'Prepared operation expired or financial state changed; recovery required.')
     return {**operation,'authorization_expires_at':c['authorization_expires_at'],
             'expected_billing_period_end':c['expected_billing_period_end']}
@@ -291,8 +291,8 @@ def recover_invoice_for_webhook(db,invoice):
     subid=worker.get_invoice_subscription_id(invoice)
     if not subid:
         return False
-    candidate=db.execute(text('''SELECT c.change_id,s.user_id FROM sandbox.subscription_plan_changes c
-        JOIN sandbox.user_subscriptions s ON s.subscription_id=c.subscription_id
+    candidate=db.execute(text('''SELECT c.change_id,s.user_id FROM __BILLING_SCHEMA__.subscription_plan_changes c
+        JOIN __BILLING_SCHEMA__.user_subscriptions s ON s.subscription_id=c.subscription_id
         WHERE s.stripe_subscription_id=:sub AND s.stripe_customer_id=:customer
         AND c.change_timing='immediate' AND c.status='processing' AND c.stripe_invoice_id IS NULL'''),
         dict(sub=subid,customer=worker.get_stripe_object_id(invoice.get('customer')))).mappings().one_or_none()
@@ -316,7 +316,7 @@ def cancel_unused_authorization(db,user_id,change_id):
     if c['status']!='pending' or any(c[k] is not None for k in (
         'stripe_operation_key','stripe_request_params','stripe_invoice_id','stripe_operation_started_at')):
         raise HTTPException(409,'Payment may already have been initiated; refresh its status instead.')
-    db.execute(text("""UPDATE sandbox.subscription_plan_changes SET status='canceled',
+    db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_plan_changes SET status='canceled',
         canceled_at=clock_timestamp(),updated_at=clock_timestamp(),failure_reason='user_canceled_before_execution'
         WHERE change_id=:cid AND status='pending' AND stripe_operation_key IS NULL AND stripe_invoice_id IS NULL"""),
         dict(cid=change_id))

@@ -9,7 +9,7 @@
     const state = { plans: [], plan: null, stripe: null, checkout: null,
         actions: null, element: null, authorization: params.get("authorization_id"),
         session: params.get("session_id"), busy: false, ready: false, uncertain: false,
-        route: null, verifying: false, verified: false };
+        route: null, mode: null, verifying: false, verified: false };
     const icons = {
         Starter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8z"/></svg>',
         Pro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8l10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>',
@@ -48,13 +48,33 @@
     async function accountRoute(planId = null, goal = "checkout") {
         const route = await request("/account/route", { current_destination: "checkout",
             goal_destination: goal, selected_plan_id: planId });
-        if (route.authenticated !== true || route.livemode !== false || typeof route.signup_complete !== "boolean") {
-            throw new Error("Authenticated sandbox account required.");
+        if (route.authenticated !== true || typeof route.livemode !== "boolean" || typeof route.signup_complete !== "boolean") {
+            throw new Error("Authenticated account required.");
+        }
+        if (!state.mode || route.livemode !== (state.mode === "live")) {
+            throw new Error("Payment environment mismatch.");
         }
         state.route = route;
         const back = route.signup_complete ? "settings.html#subscription" : "index.html#subscription";
         document.querySelectorAll(".site-header .brand, .back-button").forEach(a => a.href = back);
         return route;
+    }
+    async function paymentConfig() {
+        const config = await request("/checkout/config");
+        if (!["test", "live"].includes(config.mode) ||
+            typeof config.publishable_key !== "string" ||
+            !config.publishable_key.startsWith(`pk_${config.mode}_`)) {
+            throw new Error("Invalid Stripe configuration.");
+        }
+        if (state.mode && state.mode !== config.mode) {
+            throw new Error("Payment environment changed. Reload before continuing.");
+        }
+        state.mode = config.mode;
+        return config;
+    }
+    function validSessionId(id) {
+        return typeof id === "string" && /^[A-Za-z0-9_]+$/.test(id) &&
+            Boolean(state.mode) && id.startsWith(`cs_${state.mode}_`);
     }
     function navigate(route) {
         const paths = { apply: "apply.html", signup: "signup.html", settings: "settings.html" };
@@ -81,7 +101,8 @@
         remember("payment_review", "1");
         controls();
         try {
-            if (!/^cs_test_[A-Za-z0-9_]+$/.test(state.session || "")) {
+            await paymentConfig();
+            if (!validSessionId(state.session)) {
                 throw new Error("No checkout session is available for review. Contact ApplyJo support before paying again.");
             }
             for (let attempt = 0; attempt < 12; attempt++) {
@@ -220,6 +241,7 @@
         state.authorization = a.authorization_id; remember("authorization_id", a.authorization_id);
     }
     async function sessionState() {
+        if (!validSessionId(state.session)) throw new Error("Checkout session environment mismatch.");
         return request(`/checkout/session/${encodeURIComponent(state.session)}`);
     }
     async function loadPlan(plan) {
@@ -228,7 +250,7 @@
         // Remember the requested plan only after successful session creation.
         placeholder("Loading checkout…", `Preparing your ${plan.plan_name} subscription.`);
         const data = await request("/checkout/create-session", { plan_id: plan.plan_id, authorization_id: state.authorization });
-        if (!/^cs_test_/.test(data.session_id || "") || data.status !== "open" || data.payment_status !== "unpaid" ||
+        if (!validSessionId(data.session_id) || data.status !== "open" || data.payment_status !== "unpaid" ||
             data.authorization_id !== state.authorization || typeof data.client_secret !== "string") throw new Error("Invalid checkout session.");
         state.session = data.session_id; remember("session_id", state.session); remember("plan_id", plan.plan_id);
         render(plan);
@@ -240,7 +262,7 @@
         if (result.type !== "success") throw new Error(result.error?.message || "Unable to load Stripe.");
         state.actions = result.actions;
         const current = state.actions.getSession();
-        if (current.livemode || current.status.type !== "open") throw new Error("Checkout is not open in sandbox mode.");
+        if ((typeof current.livemode === "boolean" && current.livemode !== (state.mode === "live")) || current.status.type !== "open") throw new Error("Checkout is not open in the configured payment environment.");
         summary(current);
         const element = checkout.createPaymentElement({ layout: "tabs" });
         state.element = element;
@@ -310,8 +332,7 @@
             if (state.session && (new URLSearchParams(location.search).get("payment_review") === "1" || !state.authorization)) {
                 await completion(); return;
             }
-            const [config, received] = await Promise.all([request("/checkout/config"), request("/checkout/plans")]);
-            if (config.mode !== "test" || !/^pk_test_/.test(config.publishable_key || "")) throw new Error("Sandbox only.");
+            const [config, received] = await Promise.all([paymentConfig(), request("/checkout/plans")]);
             state.plans = (Array.isArray(received) ? received : received.plans);
             if (!Array.isArray(state.plans) || !state.plans.length || state.plans.some(p => !Object.hasOwn(icons, p.plan_name) || !["Starter", "Pro", "Elite"].includes(p.plan_name) || typeof p.plan_id !== "string" || !Number.isInteger(p.price_cents) || !Number.isInteger(p.weekly_swipe_limit) || p.currency?.toLowerCase() !== "usd" || p.billing_interval !== "month")) throw new Error("Invalid plans.");
             state.plans.sort((a,b) => a.price_cents - b.price_cents);

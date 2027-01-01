@@ -76,27 +76,9 @@ def validate_account_routing_origin(
     request: Request
 ):
 
-    from auth import FRONTEND_URL
+    from auth import ALLOWED_FRONTEND_ORIGINS
 
-    configured_url = urlsplit(FRONTEND_URL or "")
-
-    if (
-        configured_url.scheme != "https"
-        or not configured_url.netloc
-    ):
-
-        raise RuntimeError(
-            "Invalid frontend URL configuration."
-        )
-
-
-    allowed_origin = (
-        f"{configured_url.scheme}://"
-        f"{configured_url.netloc}"
-    )
-
-
-    if request.headers.get("origin") != allowed_origin:
+    if request.headers.get("origin") not in ALLOWED_FRONTEND_ORIGINS:
 
         raise HTTPException(
             status_code=403,

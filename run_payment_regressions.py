@@ -24,9 +24,10 @@ PLAN_CHANGE_SUITES = (
 SUITES = REGRESSION_SUITES + PLAN_CHANGE_SUITES
 
 def run_guarded(filename):
+    for key in ("STRIPE_WEBHOOK_ENABLED", "STRIPE_PLAN_CHANGE_EXECUTION_ENABLED", "STRIPE_SCHEDULED_PLAN_CHANGE_EXECUTION_ENABLED"):
+        os.environ.setdefault(key, "false")
     import checkout
     import stripe
-    checkout.validate_checkout_environment()
     if (checkout.STRIPE_MODE != "test" or
         not isinstance(stripe.api_key, str) or
         not stripe.api_key.startswith(("sk_test_", "rk_test_")) or
@@ -34,6 +35,7 @@ def run_guarded(filename):
             "STRIPE_WEBHOOK_ENABLED", "STRIPE_PLAN_CHANGE_EXECUTION_ENABLED",
             "STRIPE_SCHEDULED_PLAN_CHANGE_EXECUTION_ENABLED"))):
         raise RuntimeError("Unsafe test environment")
+    checkout.validate_checkout_environment()
     from stripe._api_requestor import _APIRequestor
     attempts = []
     def blocked(*args, **kwargs):

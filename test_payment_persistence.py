@@ -18,7 +18,7 @@ from stripe_webhook_worker import (
 )
 
 from subscription_service import (
-    ensure_sandbox_weekly_allowance
+    ensure_mode_weekly_allowance
 )
 
 from test_webhook_database import (
@@ -572,7 +572,7 @@ def run_tests():
 
             # ── Create Weekly Allowance ──────────────
 
-            allowance = ensure_sandbox_weekly_allowance(
+            allowance = ensure_mode_weekly_allowance(
 
                 db=db,
 
@@ -677,7 +677,7 @@ def run_tests():
 
             assert subscription["paid_through"] == INITIAL_END
 
-            assert ensure_sandbox_weekly_allowance(
+            assert ensure_mode_weekly_allowance(
 
                 db=db,
 
@@ -963,7 +963,7 @@ def run_tests():
 
             # ── TEST 12: Preserve Weekly Usage ───────
 
-            allowance = ensure_sandbox_weekly_allowance(
+            allowance = ensure_mode_weekly_allowance(
 
                 db=db,
 

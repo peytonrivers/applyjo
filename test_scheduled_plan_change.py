@@ -14,7 +14,7 @@ import scheduled_plan_change_service as scheduled
 
 from subscription_service import (
     has_sandbox_financial_coverage,
-    ensure_sandbox_weekly_allowance
+    ensure_mode_weekly_allowance
 )
 
 
@@ -93,7 +93,7 @@ def run_tests():
         )
 
         original_allowance = dict(
-            ensure_sandbox_weekly_allowance(
+            ensure_mode_weekly_allowance(
                 db=db,
                 subscription_id=sid,
                 now=now
@@ -177,7 +177,7 @@ def run_tests():
             )
 
             current_allowance = dict(
-                ensure_sandbox_weekly_allowance(
+                ensure_mode_weekly_allowance(
                     db=db,
                     subscription_id=sid,
                     now=now

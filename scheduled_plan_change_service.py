@@ -1,4 +1,4 @@
-"""Sandbox scheduled subscription changes.
+"""Mode-aware scheduled subscription changes.
 
 Durable operation preparation and authorization validation.
 Stripe mutation execution is intentionally separate.
@@ -13,7 +13,7 @@ import plan_change_service as service
 import stripe_webhook_worker as worker
 
 from fastapi import HTTPException
-from sqlalchemy import text
+from payment_environment import billing_text as text, STRIPE_LIVEMODE
 
 
 EXECUTION_FLAG = (
@@ -22,30 +22,10 @@ EXECUTION_FLAG = (
 
 
 def validate_environment(require_execution=False):
-
     checkout.validate_checkout_environment()
     service.get_plan_change_schema()
-
-    if (
-        checkout.STRIPE_MODE != "test"
-        or checkout.STRIPE_LIVEMODE is not False
-        or not isinstance(stripe.api_key, str)
-        or not stripe.api_key.startswith(
-            ("sk_test_", "rk_test_")
-        )
-    ):
-        raise HTTPException(
-            409, "Scheduled changes require sandbox mode."
-        )
-
-    if require_execution and (
-        os.getenv(
-            EXECUTION_FLAG, "false"
-        ).lower() != "true"
-    ):
-        raise HTTPException(
-            409, "Scheduled execution is disabled."
-        )
+    if require_execution and os.getenv(EXECUTION_FLAG, "true").strip().lower() != "true":
+        raise HTTPException(409, "Scheduled execution is disabled.")
 
 
 def owned_change(db, user_id, change_id):
@@ -59,8 +39,8 @@ def owned_change(db, user_id, change_id):
 
     subscription = db.execute(text("""
         SELECT s.*
-        FROM sandbox.user_subscriptions AS s
-        JOIN sandbox.subscription_plan_changes AS c
+        FROM __BILLING_SCHEMA__.user_subscriptions AS s
+        JOIN __BILLING_SCHEMA__.subscription_plan_changes AS c
             ON c.subscription_id = s.subscription_id
         WHERE c.change_id = :cid
           AND s.user_id = :uid
@@ -77,7 +57,7 @@ def owned_change(db, user_id, change_id):
 
     change = db.execute(text("""
         SELECT *
-        FROM sandbox.subscription_plan_changes
+        FROM __BILLING_SCHEMA__.subscription_plan_changes
         WHERE change_id = :cid
           AND subscription_id = :sid
         FOR UPDATE
@@ -137,10 +117,10 @@ def validate_authorization(db, user_id, change_id):
         )
 
     from subscription_service import (
-        has_sandbox_financial_coverage
+        has_mode_financial_coverage
     )
 
-    if not has_sandbox_financial_coverage(
+    if not has_mode_financial_coverage(
         db=db,
         subscription_id=subscription["subscription_id"],
         now=now
@@ -188,7 +168,7 @@ def prepare_schedule_creation(db, user_id, change_id):
     }
 
     operation = db.execute(text("""
-        INSERT INTO sandbox.subscription_schedule_operations (
+        INSERT INTO __BILLING_SCHEMA__.subscription_schedule_operations (
             change_id,
             operation_type,
             status,
@@ -214,7 +194,7 @@ def prepare_schedule_creation(db, user_id, change_id):
     }).mappings().one()
 
     updated = db.execute(text("""
-        UPDATE sandbox.subscription_plan_changes
+        UPDATE __BILLING_SCHEMA__.subscription_plan_changes
         SET status = 'processing',
             updated_at = clock_timestamp()
         WHERE change_id = :cid
@@ -240,7 +220,7 @@ def get_operation_history(db, user_id, change_id):
         dict(row)
         for row in db.execute(text("""
             SELECT *
-            FROM sandbox.subscription_schedule_operations
+            FROM __BILLING_SCHEMA__.subscription_schedule_operations
             WHERE change_id = :cid
             ORDER BY created_at, operation_id
         """), {
@@ -341,7 +321,7 @@ def verify_remote_configuration(
     current_price = item.get("price") or {}
 
     current_plan = db.execute(text("""
-        SELECT price_cents, currency, plan_name
+        SELECT price_cents, currency, plan_name, stripe_price_id
         FROM public.subscription_plans
         WHERE plan_id = :pid
     """), {
@@ -350,7 +330,7 @@ def verify_remote_configuration(
 
     latest_payment = db.execute(text("""
         SELECT stripe_invoice_id, amount_cents, currency
-        FROM sandbox.payments
+        FROM __BILLING_SCHEMA__.payments
         WHERE subscription_id = :sid
           AND plan_revision = :revision
           AND status = 'succeeded'
@@ -399,7 +379,7 @@ def verify_remote_configuration(
     )
 
     require(
-        current_price.get("id") == checkout.STRIPE_TEST_PRICE_IDS.get(current_plan["plan_name"])
+        current_price.get("id") == checkout.get_stripe_price_id(current_plan)
         and current_price.get("unit_amount") ==
             current_plan["price_cents"]
         and current_price.get("currency") ==
@@ -410,7 +390,7 @@ def verify_remote_configuration(
     )
 
     target_plan = db.execute(text("""SELECT * FROM public.subscription_plans WHERE plan_id=:pid AND is_active"""), {"pid": change["to_plan_id"]}).mappings().one_or_none()
-    require(target_plan is not None and checkout.STRIPE_TEST_PRICE_IDS.get(target_plan["plan_name"]) == change["target_stripe_price_id"]
+    require(target_plan is not None and checkout.get_stripe_price_id(target_plan) == change["target_stripe_price_id"]
             and target_plan["price_cents"] == change["expected_amount_cents"]
             and target_plan["currency"] == change["currency"]
             and target_plan["weekly_swipe_limit"] == change["new_weekly_swipe_limit"]
@@ -681,11 +661,11 @@ def claim_schedule_creation(db, user_id, change_id):
     )
 
     from subscription_service import (
-        has_sandbox_financial_coverage
+        has_mode_financial_coverage
     )
 
     require(
-        has_sandbox_financial_coverage(
+        has_mode_financial_coverage(
             db=db,
             subscription_id=subscription["subscription_id"],
             now=now
@@ -695,7 +675,7 @@ def claim_schedule_creation(db, user_id, change_id):
 
     operation = db.execute(text("""
         SELECT *
-        FROM sandbox.subscription_schedule_operations
+        FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id = :cid
           AND operation_type = 'create_schedule'
         FOR UPDATE
@@ -729,7 +709,7 @@ def claim_schedule_creation(db, user_id, change_id):
     )
 
     claimed = db.execute(text("""
-        UPDATE sandbox.subscription_schedule_operations
+        UPDATE __BILLING_SCHEMA__.subscription_schedule_operations
         SET status = 'processing',
             started_at = clock_timestamp(),
             updated_at = clock_timestamp()
@@ -778,7 +758,7 @@ def record_schedule_creation(
 
     operation = db.execute(text("""
         SELECT *
-        FROM sandbox.subscription_schedule_operations
+        FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id = :cid
           AND operation_type = 'create_schedule'
         FOR UPDATE
@@ -812,7 +792,7 @@ def record_schedule_creation(
     )
 
     result = db.execute(text("""
-        UPDATE sandbox.subscription_schedule_operations
+        UPDATE __BILLING_SCHEMA__.subscription_schedule_operations
         SET status = 'succeeded',
             stripe_schedule_id = :schedule_id,
             completed_at = clock_timestamp(),
@@ -827,7 +807,7 @@ def record_schedule_creation(
     }).mappings().one()
 
     db.execute(text("""
-        UPDATE sandbox.subscription_plan_changes
+        UPDATE __BILLING_SCHEMA__.subscription_plan_changes
         SET stripe_schedule_id = :schedule_id,
             updated_at = clock_timestamp()
         WHERE change_id = :cid
@@ -860,7 +840,7 @@ def mark_schedule_creation_uncertain(
     )
 
     result = db.execute(text("""
-        UPDATE sandbox.subscription_schedule_operations
+        UPDATE __BILLING_SCHEMA__.subscription_schedule_operations
         SET status = 'uncertain',
             failure_reason = 'stripe_result_unverified',
             updated_at = clock_timestamp()
@@ -937,7 +917,7 @@ def execute_schedule_creation(db, user_id, change_id):
 
         operation = db.execute(text("""
             SELECT *
-            FROM sandbox.subscription_schedule_operations
+            FROM __BILLING_SCHEMA__.subscription_schedule_operations
             WHERE operation_id = :oid
               AND change_id = :cid
             FOR UPDATE
@@ -962,17 +942,17 @@ def execute_schedule_creation(db, user_id, change_id):
         )
 
         from subscription_service import (
-            has_sandbox_financial_coverage,
-            has_unresolved_sandbox_financial_events
+            has_mode_financial_coverage,
+            has_unresolved_mode_financial_events
         )
 
         require(
-            has_sandbox_financial_coverage(
+            has_mode_financial_coverage(
                 db=db,
                 subscription_id=local["subscription_id"],
                 now=now
             )
-            and not has_unresolved_sandbox_financial_events(
+            and not has_unresolved_mode_financial_events(
                 db=db,
                 subscription_id=local["subscription_id"]
             ),
@@ -1132,7 +1112,7 @@ def match_schedule_creation_event(
 
     return (
         event.get("object") == "event"
-        and event.get("livemode") is False
+        and event.get("livemode") is STRIPE_LIVEMODE
         and event.get("type") ==
             "subscription_schedule.created"
         and event.get("api_version") ==
@@ -1148,7 +1128,7 @@ def match_schedule_creation_event(
         and type(created) is int
         and low <= created <= high
         and obj.get("object") == "subscription_schedule"
-        and obj.get("livemode") is False
+        and obj.get("livemode") is STRIPE_LIVEMODE
         and obj.get("id") == schedule_id
         and worker.get_stripe_object_id(
             obj.get("subscription")
@@ -1175,7 +1155,7 @@ def recover_schedule_creation(db, user_id, change_id):
 
     operation = db.execute(text("""
         SELECT *
-        FROM sandbox.subscription_schedule_operations
+        FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id = :cid
           AND operation_type = 'create_schedule'
         FOR UPDATE
@@ -1330,7 +1310,7 @@ def recover_schedule_creation(db, user_id, change_id):
 
     # Bind only the schedule proven by the exact Stripe event.
     recovered = db.execute(text("""
-        UPDATE sandbox.subscription_schedule_operations
+        UPDATE __BILLING_SCHEMA__.subscription_schedule_operations
         SET status = 'succeeded',
             stripe_schedule_id = :schedule_id,
             completed_at = clock_timestamp(),
@@ -1351,7 +1331,7 @@ def recover_schedule_creation(db, user_id, change_id):
     )
 
     updated = db.execute(text("""
-        UPDATE sandbox.subscription_plan_changes
+        UPDATE __BILLING_SCHEMA__.subscription_plan_changes
         SET stripe_schedule_id = :schedule_id,
             updated_at = clock_timestamp()
         WHERE change_id = :cid
@@ -1414,17 +1394,17 @@ def prepare_schedule_configuration(
     )
 
     from subscription_service import (
-        has_sandbox_financial_coverage,
-        has_unresolved_sandbox_financial_events
+        has_mode_financial_coverage,
+        has_unresolved_mode_financial_events
     )
 
     require(
-        has_sandbox_financial_coverage(
+        has_mode_financial_coverage(
             db=db,
             subscription_id=subscription["subscription_id"],
             now=now
         )
-        and not has_unresolved_sandbox_financial_events(
+        and not has_unresolved_mode_financial_events(
             db=db,
             subscription_id=subscription["subscription_id"]
         ),
@@ -1433,7 +1413,7 @@ def prepare_schedule_configuration(
 
     creation = db.execute(text("""
         SELECT *
-        FROM sandbox.subscription_schedule_operations
+        FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id = :cid
           AND operation_type = 'create_schedule'
         FOR UPDATE
@@ -1452,7 +1432,7 @@ def prepare_schedule_configuration(
 
     existing = db.execute(text("""
         SELECT count(*)
-        FROM sandbox.subscription_schedule_operations
+        FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id = :cid
           AND operation_type = 'configure_schedule'
     """), {
@@ -1493,7 +1473,7 @@ def prepare_schedule_configuration(
     )
 
     operation = db.execute(text("""
-        INSERT INTO sandbox.subscription_schedule_operations (
+        INSERT INTO __BILLING_SCHEMA__.subscription_schedule_operations (
             change_id,
             operation_type,
             status,
@@ -1536,15 +1516,15 @@ def configuration_context(db, user_id, change_id, *, allow_expired=False):
             and sub['billing_period_end'] == change['expected_billing_period_end']
             == change['scheduled_effective_at'] and sub['billing_period_end'] > now,
             'Configuration authorization or subscription snapshot changed.')
-    from subscription_service import has_sandbox_financial_coverage, has_unresolved_sandbox_financial_events
-    require(has_sandbox_financial_coverage(db=db, subscription_id=sub['subscription_id'], now=now)
-            and not has_unresolved_sandbox_financial_events(db=db, subscription_id=sub['subscription_id']),
+    from subscription_service import has_mode_financial_coverage, has_unresolved_mode_financial_events
+    require(has_mode_financial_coverage(db=db, subscription_id=sub['subscription_id'], now=now)
+            and not has_unresolved_mode_financial_events(db=db, subscription_id=sub['subscription_id']),
             'Verified financial coverage required.')
     return {'change': change, 'subscription': sub, 'now': now}
 
 
 def configuration_operation(db, change_id):
-    return db.execute(text("""SELECT * FROM sandbox.subscription_schedule_operations
+    return db.execute(text("""SELECT * FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id=:cid AND operation_type='configure_schedule' FOR UPDATE"""),
         {'cid': change_id}).mappings().one_or_none()
 
@@ -1629,7 +1609,7 @@ def execute_schedule_configuration(db, user_id, change_id):
                 and op['stripe_idempotency_key'] == f'applyjo-schedule-configure-{change_id}'
                 and op['stripe_schedule_id'] == schedule_id
                 and op['request_params'] == prepared['request_params'], 'Configuration journal mismatch.')
-        claimed = db.execute(text("""UPDATE sandbox.subscription_schedule_operations
+        claimed = db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_schedule_operations
             SET status='processing', started_at=clock_timestamp(), updated_at=clock_timestamp()
             WHERE operation_id=:oid AND status='prepared' RETURNING *"""), {'oid': op['operation_id']}).mappings().one()
         claimed = dict(claimed)
@@ -1666,7 +1646,7 @@ def execute_schedule_configuration(db, user_id, change_id):
         if attempted:
             try:
                 owned_change(db, user_id, change_id)
-                db.execute(text("""UPDATE sandbox.subscription_schedule_operations
+                db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_schedule_operations
                     SET status='uncertain', failure_reason='stripe_configuration_unverified', updated_at=clock_timestamp()
                     WHERE change_id=:cid AND operation_type='configure_schedule' AND status='processing'"""), {'cid':change_id})
                 db.commit()
@@ -1677,12 +1657,12 @@ def execute_schedule_configuration(db, user_id, change_id):
 
 def finish_schedule_configuration(db, change_id, operation):
     """Only after trusted independent verification; caller owns transaction."""
-    result = db.execute(text("""UPDATE sandbox.subscription_schedule_operations
+    result = db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_schedule_operations
         SET status='succeeded', completed_at=clock_timestamp(), updated_at=clock_timestamp(), failure_reason=NULL
         WHERE operation_id=:oid AND change_id=:cid AND status IN ('processing','uncertain') RETURNING operation_id"""),
         {'oid':operation['operation_id'],'cid':change_id}).scalar_one_or_none()
     require(result is not None, 'Configuration operation no longer unresolved.')
-    result = db.execute(text("""UPDATE sandbox.subscription_plan_changes SET status='scheduled', updated_at=clock_timestamp()
+    result = db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_plan_changes SET status='scheduled', updated_at=clock_timestamp()
         WHERE change_id=:cid AND status='processing' AND stripe_schedule_id=:sid RETURNING change_id"""),
         {'cid':change_id,'sid':operation['stripe_schedule_id']}).scalar_one_or_none()
     require(result is not None, 'Unable to record scheduled change.')
@@ -1710,7 +1690,7 @@ def recover_schedule_configuration(db, user_id, change_id, event_id):
     created = event.get('created')
     low = int(op['started_at'].timestamp()) - 2
     if not (event.get('id') == event_id and event.get('object') == 'event'
-            and event.get('livemode') is False and not event.get('account')
+            and event.get('livemode') is STRIPE_LIVEMODE and not event.get('account')
             and event.get('type') == 'subscription_schedule.updated'
             and event.get('api_version') == op['stripe_api_version']
             and isinstance(request, dict) and request.get('idempotency_key') == op['stripe_idempotency_key']
@@ -1720,7 +1700,7 @@ def recover_schedule_configuration(db, user_id, change_id, event_id):
     config = verify_remote_configuration(db, user_id, change_id, attached=True, allow_expired=True)
     params = op['request_params']
     # Rebuild the authorized request from the locked current subscription snapshot.
-    synthetic = {'id': op['stripe_schedule_id'], 'livemode': False, 'status':'active',
+    synthetic = {'id': op['stripe_schedule_id'], 'livemode': STRIPE_LIVEMODE, 'status':'active',
                  'subscription':config['stripe_subscription_id'], 'customer':config['stripe_customer_id'],
                  'current_phase':{'start_date':config['current_period_start'],'end_date':config['current_period_end']},
                  'phases':[{'start_date':config['current_period_start'],'end_date':config['current_period_end'],

@@ -2141,8 +2141,11 @@
       window.location.replace("index.html");
       throw new Error("Please sign in again.");
     }
-    if (route.livemode !== false || route.signup_complete !== true) {
-      throw new Error("Checkout requires a completed sandbox account.");
+    if (
+      typeof route.livemode !== "boolean" ||
+      route.signup_complete !== true
+    ) {
+      throw new Error("Checkout requires a completed account.");
     }
     return route;
   }

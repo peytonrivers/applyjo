@@ -1,4 +1,4 @@
-"""Sandbox-only release and conversion. Internal service, not an HTTP endpoint.
+"""Mode-aware release and conversion. Internal service, not an HTTP endpoint.
 
 Release is a durable, one-attempt operation. Conversion creates a separate immediate
 payment authorization; the existing immediate confirmation service executes it.
@@ -7,7 +7,7 @@ Call transaction-owning entry points with a dedicated session.
 import json
 from uuid import UUID, uuid5, NAMESPACE_URL
 
-from sqlalchemy import text
+from payment_environment import billing_text as text, STRIPE_LIVEMODE
 import stripe
 import scheduled_plan_change_service as s
 import plan_change_service as plans
@@ -24,7 +24,7 @@ def _now(db):
 
 
 def _operation(db, cid):
-    rows = db.execute(text("""SELECT * FROM sandbox.subscription_schedule_operations
+    rows = db.execute(text("""SELECT * FROM __BILLING_SCHEMA__.subscription_schedule_operations
         WHERE change_id=:cid AND operation_type='release_schedule' FOR UPDATE"""),
         {'cid': cid}).mappings().all()
     s.require(len(rows) <= 1, 'Ambiguous release journal.')
@@ -63,7 +63,7 @@ def _context(db, user_id, cid):
         dict(common,start_date=start,end_date=end,items=[dict(price=price,quantity=1)],billing_cycle_anchor='automatic'),
         dict(common,start_date=end,duration=dict(interval='month',interval_count=1),items=[dict(price=c['target_stripe_price_id'],quantity=1)],billing_cycle_anchor='phase_start')])
     s.require(isinstance(pm,str) and pm.startswith('pm_') and params==expected, 'Schedule authorization mismatch.')
-    payment = db.execute(text("""SELECT stripe_invoice_id FROM sandbox.payments WHERE subscription_id=:sid
+    payment = db.execute(text("""SELECT stripe_invoice_id FROM __BILLING_SCHEMA__.payments WHERE subscription_id=:sid
         AND plan_revision=:rev AND status='succeeded' AND financial_verified_at IS NOT NULL
         AND billing_period_start=:start AND billing_period_end=:end"""),
         dict(sid=sub['subscription_id'],rev=sub['plan_revision'],start=sub['billing_period_start'],end=sub['billing_period_end'])).scalar_one_or_none()
@@ -126,7 +126,7 @@ def prepare_release(db,user_id,cid):
     before=_remote(ctx,True)
     schedule=s.fetch_schedule(ctx['change']['stripe_schedule_id'])
     s.verify_configured_schedule(ctx,schedule,ctx['params'])
-    row=db.execute(text("""INSERT INTO sandbox.subscription_schedule_operations
+    row=db.execute(text("""INSERT INTO __BILLING_SCHEMA__.subscription_schedule_operations
         (change_id,operation_type,status,stripe_idempotency_key,stripe_api_version,stripe_schedule_id,request_params)
         VALUES (:cid,'release_schedule','prepared',:key,:version,:schedule,CAST(:params AS jsonb)) RETURNING *"""),
         dict(cid=cid,key=f'applyjo-schedule-release-{cid}',version=stripe.api_version,
@@ -146,12 +146,12 @@ def finish_release(db,user_id,cid,schedule):
     _check_operation(ctx,op,cid,('processing','uncertain'))
     verify_released(ctx,schedule,started_at=op['started_at'],now=ctx['now'])
     _remote(ctx,False)
-    changed=db.execute(text("""UPDATE sandbox.subscription_schedule_operations SET status='succeeded',
+    changed=db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_schedule_operations SET status='succeeded',
         completed_at=clock_timestamp(),updated_at=clock_timestamp(),failure_reason=NULL
         WHERE operation_id=:oid AND status IN ('processing','uncertain') RETURNING operation_id"""),
         dict(oid=op['operation_id'])).scalar_one_or_none()
     s.require(changed is not None,'Release operation no longer unresolved.')
-    changed=db.execute(text("""UPDATE sandbox.subscription_plan_changes SET status='canceled',canceled_at=clock_timestamp(),
+    changed=db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_plan_changes SET status='canceled',canceled_at=clock_timestamp(),
         updated_at=clock_timestamp(),failure_reason=:reason WHERE change_id=:cid AND status='scheduled'
         AND stripe_invoice_id IS NULL AND payment_id IS NULL RETURNING change_id"""),dict(cid=cid,reason=RELEASE_REASON)).scalar_one_or_none()
     s.require(changed is not None,'Unable to cancel released change.')
@@ -170,7 +170,7 @@ def cancel_scheduled_change(db,user_id,cid):
             s.require(c['stripe_schedule_id'] is None and c['stripe_invoice_id'] is None and c['payment_id'] is None
                       and c['stripe_operation_key'] is None and not s.get_operation_history(db,user_id,cid),
                       'Authorization has execution history.')
-            db.execute(text("""UPDATE sandbox.subscription_plan_changes SET status='canceled',canceled_at=clock_timestamp(),
+            db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_plan_changes SET status='canceled',canceled_at=clock_timestamp(),
                 updated_at=clock_timestamp(),failure_reason='user_canceled_before_execution' WHERE change_id=:cid AND status='pending'"""),dict(cid=cid))
             result=plans.build_plan_change_response(s.owned_change(db,user_id,cid)[0]); db.commit(); return result
         prepared,before,original=prepare_release(db,user_id,cid)
@@ -178,7 +178,7 @@ def cancel_scheduled_change(db,user_id,cid):
         ctx=_context(db,user_id,cid); op=_operation(db,cid)
         _check_operation(ctx,op,cid,('prepared',))
         s.require(op==prepared and op['started_at'] is None,'Prepared release changed.')
-        claimed=dict(db.execute(text("""UPDATE sandbox.subscription_schedule_operations SET status='processing',
+        claimed=dict(db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_schedule_operations SET status='processing',
             started_at=clock_timestamp(),updated_at=clock_timestamp() WHERE operation_id=:oid AND status='prepared' RETURNING *"""),
             dict(oid=op['operation_id'])).mappings().one())
         db.commit()
@@ -204,7 +204,7 @@ def cancel_scheduled_change(db,user_id,cid):
         if claimed is not None:
             try:
                 s.owned_change(db,user_id,cid)
-                db.execute(text("""UPDATE sandbox.subscription_schedule_operations SET status='uncertain',
+                db.execute(text("""UPDATE __BILLING_SCHEMA__.subscription_schedule_operations SET status='uncertain',
                     failure_reason='stripe_release_unverified',updated_at=clock_timestamp()
                     WHERE operation_id=:oid AND status='processing'"""),dict(oid=claimed['operation_id']))
                 db.commit()
@@ -226,7 +226,7 @@ def recover_release(db,user_id,cid,event_id):
     s.require(isinstance(event_id,str) and event_id.startswith('evt_'),'Invalid event ID.')
     event=checkout.stripe_api_call(stripe.Event.retrieve,event_id).to_dict()
     req=event.get('request') or {}; created=event.get('created'); low=int(op['started_at'].timestamp())-2
-    if not (event.get('id')==event_id and event.get('object')=='event' and event.get('livemode') is False
+    if not (event.get('id')==event_id and event.get('object')=='event' and event.get('livemode') is STRIPE_LIVEMODE
             and not event.get('account') and event.get('type')=='subscription_schedule.released'
             and event.get('api_version')==op['stripe_api_version'] and isinstance(req,dict)
             and req.get('idempotency_key')==op['stripe_idempotency_key'] and isinstance(req.get('id'),str)
@@ -281,14 +281,14 @@ def prepare_immediate_conversion(db,user_id,cid,payload):
             op=_operation(db,cid)
             s.require(op is not None and op['status']=='succeeded','Verified release journal missing.')
             # Existing exact immediate authorization can be returned even after activation.
-            existing=db.execute(text("""SELECT * FROM sandbox.subscription_plan_changes WHERE subscription_id=:sid
+            existing=db.execute(text("""SELECT * FROM __BILLING_SCHEMA__.subscription_plan_changes WHERE subscription_id=:sid
                 AND idempotency_key=:key FOR UPDATE"""),dict(sid=sub['subscription_id'],key=payload.idempotency_key)).mappings().one_or_none()
             if existing is not None:
                 s.require(existing['change_timing']=='immediate','Conversion key already used.')
                 result=plans.authorize_plan_change(db,user_id,payload); db.commit(); return {**result, 'released_change_id':cid, 'confirmation_required':result['status']=='pending'}
         _validate_conversion_preview(db,user_id,c,payload)
         # Reject key collisions before removing a schedule.
-        collision=db.execute(text("""SELECT count(*) FROM sandbox.subscription_plan_changes WHERE subscription_id=:sid AND idempotency_key=:key"""),
+        collision=db.execute(text("""SELECT count(*) FROM __BILLING_SCHEMA__.subscription_plan_changes WHERE subscription_id=:sid AND idempotency_key=:key"""),
             dict(sid=sub['subscription_id'],key=payload.idempotency_key)).scalar_one()
         s.require(collision==0,'Conversion idempotency key already used.')
         if c['status']=='scheduled':

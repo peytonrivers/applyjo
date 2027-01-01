@@ -10,7 +10,7 @@ from checkout import (
     validate_checkout_environment
 )
 
-from sqlalchemy import text
+from payment_environment import billing_text as text, STRIPE_LIVEMODE
 from sqlalchemy.orm import Session
 
 from checkout import lock_checkout_user
@@ -90,28 +90,7 @@ class FinancialPaymentNotFoundError(
 # ============================================================
 
 def validate_financial_environment():
-
     validate_checkout_environment()
-
-    if STRIPE_MODE != "test":
-
-        raise FinancialReconciliationError(
-            "Financial reconciliation is sandbox-only."
-        )
-
-    if not isinstance(stripe.api_key, str):
-
-        raise FinancialReconciliationError(
-            "Missing Stripe API key."
-        )
-
-    if not stripe.api_key.startswith(
-        ("sk_test_", "rk_test_")
-    ):
-
-        raise FinancialReconciliationError(
-            "Invalid Stripe sandbox API key."
-        )
 
 
 # ============================================================
@@ -147,14 +126,14 @@ def verify_resource(resource, expected_id):
             "Stripe resource ID mismatch."
         )
 
-    # Require explicit sandbox mode when provided.
+    # Require the configured environment when provided.
 
     if "livemode" in resource:
 
-        if resource["livemode"] is not False:
+        if resource["livemode"] is not STRIPE_LIVEMODE:
 
             raise FinancialReconciliationError(
-                "Unexpected live Stripe resource."
+                "Stripe resource environment mismatch."
             )
 
     # Refund objects may not contain livemode.
@@ -720,9 +699,9 @@ def get_financial_payment(
             s.user_id,
             s.stripe_customer_id
 
-        FROM sandbox.payments AS p
+        FROM __BILLING_SCHEMA__.payments AS p
 
-        JOIN sandbox.user_subscriptions AS s
+        JOIN __BILLING_SCHEMA__.user_subscriptions AS s
             ON s.subscription_id = p.subscription_id
 
         WHERE p.stripe_charge_id = :charge_id
@@ -795,7 +774,7 @@ def verify_financial_payment(
         charge.get("id")
             != payment["stripe_charge_id"]
 
-        or charge.get("livemode") is not False
+        or charge.get("livemode") is not STRIPE_LIVEMODE
 
         or get_object_id(charge.get("customer"))
             != payment["stripe_customer_id"]
@@ -917,7 +896,7 @@ def persist_financial_adjustment(
 
     adjustment_id = db.execute(
         text(f"""
-            INSERT INTO sandbox.{table} AS existing (
+            INSERT INTO __BILLING_SCHEMA__.{table} AS existing (
                 payment_id,
                 {stripe_id_column},
                 stripe_charge_id,
@@ -993,7 +972,7 @@ def persist_financial_adjustment(
 
         db.execute(
             text("""
-                UPDATE sandbox.payment_refunds
+                UPDATE __BILLING_SCHEMA__.payment_refunds
 
                 SET failure_reason = :failure_reason
 
@@ -1028,7 +1007,7 @@ def verify_financial_history(
             text("""
                 SELECT stripe_refund_id
 
-                FROM sandbox.payment_refunds
+                FROM __BILLING_SCHEMA__.payment_refunds
 
                 WHERE payment_id = :payment_id
             """),
@@ -1041,7 +1020,7 @@ def verify_financial_history(
             text("""
                 SELECT stripe_dispute_id
 
-                FROM sandbox.payment_disputes
+                FROM __BILLING_SCHEMA__.payment_disputes
 
                 WHERE payment_id = :payment_id
             """),
@@ -1099,7 +1078,7 @@ def update_payment_financial_state(
 
     updated = db.execute(
         text("""
-            UPDATE sandbox.payments
+            UPDATE __BILLING_SCHEMA__.payments
 
             SET
 
@@ -1504,7 +1483,7 @@ def is_excluded_financial_charge(
 
                 SELECT 1
 
-                FROM sandbox.excluded_financial_charges
+                FROM __BILLING_SCHEMA__.excluded_financial_charges
 
                 WHERE stripe_charge_id = :charge_id
 
@@ -1514,7 +1493,7 @@ def is_excluded_financial_charge(
 
                 SELECT 1
 
-                FROM sandbox.payments
+                FROM __BILLING_SCHEMA__.payments
 
                 WHERE stripe_charge_id = :charge_id
 

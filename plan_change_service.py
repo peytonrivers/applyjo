@@ -53,22 +53,9 @@ class PlanChangeAuthorizationRequest(
 # ============================================================
 
 def get_plan_change_schema() -> str:
-
-    from checkout import STRIPE_MODE
-
-
-    if STRIPE_MODE == "test":
-
-        return "sandbox"
-
-
-    raise HTTPException(
-
-        status_code=503,
-
-        detail="Live subscription changes are disabled."
-
-    )
+    from payment_environment import BILLING_SCHEMA, require_live_billing_schema
+    require_live_billing_schema()
+    return BILLING_SCHEMA
 
 def expire_unused_plan_change_authorizations(db: Session, subscription_id):
     """Caller holds account/subscription locks. Expire only requests which never executed."""
@@ -102,7 +89,7 @@ def preview_plan_change(
     )
 
     from checkout import (
-        STRIPE_TEST_PRICE_IDS
+        get_stripe_price_id
     )
 
 
@@ -235,6 +222,8 @@ def preview_plan_change(
 
                 plan_name,
 
+                stripe_price_id,
+
                 price_cents,
 
                 currency,
@@ -260,6 +249,8 @@ def preview_plan_change(
                 plan_id,
 
                 plan_name,
+
+                stripe_price_id,
 
                 price_cents,
 
@@ -317,13 +308,9 @@ def preview_plan_change(
         )
 
 
-    # ── Retrieve Sandbox Stripe Price ──────────────
+    # ── Retrieve Configured Stripe Price ──────────────
 
-    stripe_price_id = STRIPE_TEST_PRICE_IDS.get(
-
-        target_plan["plan_name"]
-
-    )
+    stripe_price_id = get_stripe_price_id(target_plan)
 
 
     if (
@@ -978,7 +965,7 @@ def validate_immediate_plan_change(
     )
 
     from checkout import (
-        STRIPE_TEST_PRICE_IDS
+        get_stripe_price_id
     )
 
 
@@ -1185,6 +1172,8 @@ def validate_immediate_plan_change(
 
                 plan_name,
 
+                stripe_price_id,
+
                 price_cents,
 
                 currency,
@@ -1221,11 +1210,7 @@ def validate_immediate_plan_change(
 
     # ── Independently Verify Price Configuration ──
 
-    target_stripe_price_id = STRIPE_TEST_PRICE_IDS.get(
-
-        target_plan["plan_name"]
-
-    )
+    target_stripe_price_id = get_stripe_price_id(target_plan)
 
 
     if (
@@ -1369,6 +1354,8 @@ def get_plan_change_checkout_information(
 
                 plan_name,
 
+                stripe_price_id,
+
                 price_cents,
 
                 currency,
@@ -1437,8 +1424,8 @@ def apply_verified_plan_change(
     from checkout import lock_checkout_user
 
     from subscription_service import (
-        ensure_sandbox_weekly_allowance,
-        has_sandbox_financial_coverage
+        ensure_mode_weekly_allowance,
+        has_mode_financial_coverage
     )
 
 
@@ -2056,7 +2043,7 @@ def apply_verified_plan_change(
 
     # ── Verify New Revision Financial Coverage ─────
 
-    if not has_sandbox_financial_coverage(
+    if not has_mode_financial_coverage(
 
         db=db,
 
@@ -2073,7 +2060,7 @@ def apply_verified_plan_change(
 
     # ── Create New Weekly Allowance ────────────────
 
-    allowance = ensure_sandbox_weekly_allowance(
+    allowance = ensure_mode_weekly_allowance(
 
         db=db,
 
@@ -3412,7 +3399,7 @@ def execute_immediate_plan_change(
 
     if os.getenv(
         "STRIPE_PLAN_CHANGE_EXECUTION_ENABLED",
-        "false"
+        "true"
     ).lower() != "true":
 
         raise HTTPException(
@@ -4114,7 +4101,7 @@ def confirm_immediate_plan_change(
 
         if os.getenv(
             "STRIPE_PLAN_CHANGE_EXECUTION_ENABLED",
-            "false"
+            "true"
         ).lower() != "true":
 
             raise HTTPException(

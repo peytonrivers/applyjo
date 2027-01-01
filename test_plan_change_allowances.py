@@ -8,7 +8,7 @@ import stripe_webhook_worker as worker
 
 
 def allowance(db,sid):
-    return credits.ensure_sandbox_weekly_allowance(db,sid)
+    return credits.ensure_mode_weekly_allowance(db,sid)
 
 
 def run_tests():
@@ -41,7 +41,7 @@ def run_tests():
         class InjectedFailure(RuntimeError): pass
         try:
             with db.begin_nested():
-                with patch.object(credits,'ensure_sandbox_weekly_allowance',side_effect=InjectedFailure('late activation failure')):
+                with patch.object(credits,'ensure_mode_weekly_allowance',side_effect=InjectedFailure('late activation failure')):
                     service.apply_verified_plan_change(db,cid,pid)
         except InjectedFailure:
             pass

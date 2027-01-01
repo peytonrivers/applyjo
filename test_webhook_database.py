@@ -28,7 +28,7 @@ from stripe_webhook_worker import (
 )
 
 from subscription_service import (
-    ensure_sandbox_weekly_allowance
+    ensure_mode_weekly_allowance
 )
 
 
@@ -59,6 +59,10 @@ ALLOWANCE_SUBSCRIPTION_ID = uuid4()
 
 @contextmanager
 def database_session():
+
+    from payment_environment import STRIPE_MODE
+    if STRIPE_MODE != "test":
+        raise RuntimeError("Payment integration tests require STRIPE_MODE=test")
 
     generator = get_db()
 
@@ -278,6 +282,9 @@ def insert_subscription(
 
 def verify_test_environment():
 
+    from payment_environment import STRIPE_MODE
+    if STRIPE_MODE != "test":
+        raise RuntimeError("Payment integration tests require STRIPE_MODE=test")
     validate_worker_environment()
 
     with database_session() as db:
@@ -800,7 +807,7 @@ def test_weekly_allowances():
 
         # ── Verify Unfunded Subscription Is Blocked ──
 
-        unfunded_allowance = ensure_sandbox_weekly_allowance(
+        unfunded_allowance = ensure_mode_weekly_allowance(
             db=db,
             subscription_id=ALLOWANCE_SUBSCRIPTION_ID,
             now=now
@@ -828,7 +835,7 @@ def test_weekly_allowances():
 
         # ── TEST 9: First Weekly Allowance ────────
 
-        allowance = ensure_sandbox_weekly_allowance(
+        allowance = ensure_mode_weekly_allowance(
 
             db=db,
 
@@ -850,7 +857,7 @@ def test_weekly_allowances():
         for assignment in ("financial_access_blocked = true", "plan_revision = 2"):
             with db.begin_nested() as savepoint:
                 db.execute(text(f"UPDATE sandbox.payments SET {assignment} WHERE payment_id = :id"), {"id": payment_id})
-                assert ensure_sandbox_weekly_allowance(db, ALLOWANCE_SUBSCRIPTION_ID, now=now) is None
+                assert ensure_mode_weekly_allowance(db, ALLOWANCE_SUBSCRIPTION_ID, now=now) is None
                 savepoint.rollback()
         print("PASS: Financial hold and mismatched payment revision block allowances")
 
@@ -892,7 +899,7 @@ def test_weekly_allowances():
 
         # ── TEST 10: Duplicate Allowance Protection
 
-        allowance = ensure_sandbox_weekly_allowance(
+        allowance = ensure_mode_weekly_allowance(
 
             db=db,
 
@@ -938,7 +945,7 @@ def test_weekly_allowances():
         )
 
 
-        allowance = ensure_sandbox_weekly_allowance(
+        allowance = ensure_mode_weekly_allowance(
 
             db=db,
 
@@ -980,7 +987,7 @@ def test_weekly_allowances():
 
         # ── TEST 12: Payment Recovery ─────────────
 
-        allowance = ensure_sandbox_weekly_allowance(
+        allowance = ensure_mode_weekly_allowance(
 
             db=db,
 
@@ -1000,7 +1007,7 @@ def test_weekly_allowances():
 
         # ── TEST 13: Weekly Reset ─────────────────
 
-        allowance = ensure_sandbox_weekly_allowance(
+        allowance = ensure_mode_weekly_allowance(
 
             db=db,
 
@@ -1052,7 +1059,7 @@ def test_weekly_allowances():
         )
 
 
-        allowance = ensure_sandbox_weekly_allowance(
+        allowance = ensure_mode_weekly_allowance(
 
             db=db,
 

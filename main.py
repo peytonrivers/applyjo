@@ -72,7 +72,7 @@ from database.database import (
 
 from fastapi.responses import RedirectResponse
 
-from auth import FRONTEND_URL
+from auth import FRONTEND_URL, ALLOWED_FRONTEND_ORIGINS
 
 from account_service import (
     AccountRouteRequest,
@@ -143,8 +143,7 @@ app.add_middleware(
     allow_origins=[
         "https://apply-r.com",
         "https://www.apply-r.com",
-        "https://applyjo.com",
-        "https://www.applyjo.com",
+        *sorted(ALLOWED_FRONTEND_ORIGINS),
         "https://www.api.apply-r.com",
         "https://api.apply-r.com",
         "https://applyr-one.vercel.app",

@@ -2357,3 +2357,22 @@ def consume_sandbox_application_credit(
         "remaining_swipes": updated["remaining_swipes"]
 
     }
+
+
+# Shared billing workers select the existing mode-specific financial functions.
+def ensure_mode_weekly_allowance(*args, **kwargs):
+    from payment_environment import STRIPE_LIVEMODE
+    fn = ensure_production_weekly_allowance if STRIPE_LIVEMODE else ensure_sandbox_weekly_allowance
+    return fn(*args, **kwargs)
+
+
+def has_mode_financial_coverage(*args, **kwargs):
+    from payment_environment import STRIPE_LIVEMODE
+    fn = has_production_financial_coverage if STRIPE_LIVEMODE else has_sandbox_financial_coverage
+    return fn(*args, **kwargs)
+
+
+def has_unresolved_mode_financial_events(*args, **kwargs):
+    from payment_environment import STRIPE_LIVEMODE
+    fn = has_unresolved_production_financial_events if STRIPE_LIVEMODE else has_unresolved_sandbox_financial_events
+    return fn(*args, **kwargs)

@@ -183,7 +183,7 @@ def get_current_allowance(subscription_id):
 
     with database_session() as db:
 
-        allowance = worker.ensure_sandbox_weekly_allowance(
+        allowance = worker.ensure_mode_weekly_allowance(
             db=db,
             subscription_id=subscription_id,
             now=worker.utc_now()

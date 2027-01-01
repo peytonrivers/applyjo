@@ -575,6 +575,9 @@ def cleanup_test_events():
 
 def run_tests():
 
+    from payment_environment import STRIPE_MODE
+    if STRIPE_MODE != "test":
+        raise RuntimeError("Webhook tests require STRIPE_MODE=test")
     print("\n" + "=" * 60)
 
     print("APPLYJO STRIPE WEBHOOK TESTS")

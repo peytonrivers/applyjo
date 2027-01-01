@@ -22,6 +22,8 @@ from database.database import (
     StripeWebhookEvents
 )
 
+from payment_environment import STRIPE_LIVEMODE, mode_webhook_secret
+
 from financial_service import (
     FINANCIAL_EVENTS,
     extract_financial_event_charge_id
@@ -81,63 +83,13 @@ SIGNATURE_TOLERANCE_SECONDS = 300
 # ══════════════════════════════════════════════════
 
 def get_webhook_signing_secret() -> str:
-
-    # ── Check Whether Webhooks Are Enabled ─────────
-
-    enabled = os.getenv(
-        "STRIPE_WEBHOOK_ENABLED",
-        "false"
-    ).strip().lower() == "true"
-
-    if not enabled:
-
-        raise HTTPException(
-            status_code=503,
-            detail="Stripe webhooks are disabled"
-        )
-
-
-    # ── Retrieve Stripe Environment ───────────────
-
-    mode = os.getenv(
-        "STRIPE_MODE",
-        ""
-    ).strip().lower()
-
-
-    # ── Restrict Processing to Sandbox ─────────────
-
-    if mode != "test":
-
-        raise HTTPException(
-            status_code=503,
-            detail="Live webhook processing is disabled"
-        )
-
-
-    # ── Retrieve Sandbox Signing Secret ────────────
-
-    signing_secret = os.getenv(
-        "STRIPE_WEBHOOK_TEST_SECRET",
-        ""
-    ).strip()
-
-
-    # ── Validate Signing Secret ───────────────────
-
-    if not signing_secret.startswith("whsec_"):
-
-        logger.error(
-            "Stripe webhook signing secret is invalid"
-        )
-
-        raise HTTPException(
-            status_code=503,
-            detail="Webhook configuration unavailable"
-        )
-
-
-    return signing_secret
+    # Explicit false remains an emergency stop; no flag is needed by default.
+    if os.getenv("STRIPE_WEBHOOK_ENABLED", "true").strip().lower() != "true":
+        raise HTTPException(503, "Stripe webhooks are disabled")
+    try:
+        return mode_webhook_secret()
+    except ValueError as exc:
+        raise HTTPException(503, str(exc)) from None
 
 
 # ══════════════════════════════════════════════════
@@ -192,11 +144,11 @@ def verify_webhook_event(
 
     # ── Reject Live Payment Events ─────────────────
 
-    if event_data.get("livemode") is not False:
+    if event_data.get("livemode") is not STRIPE_LIVEMODE:
 
         raise HTTPException(
             status_code=400,
-            detail="Live events are not accepted"
+            detail="Stripe event environment mismatch"
         )
 
 
@@ -267,6 +219,9 @@ def register_webhook_event(
     db: Session,
     event: dict
 ) -> bool:
+
+    if event.get("livemode") is not STRIPE_LIVEMODE:
+        raise HTTPException(400, "Stripe event environment mismatch")
 
     # ── Retrieve Event Information ─────────────────
 

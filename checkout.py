@@ -16,7 +16,12 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from auth import get_checkout_user_id
+from auth import (
+    get_checkout_user_id, FRONTEND_URL, ALLOWED_FRONTEND_ORIGINS
+)
+from payment_environment import (
+    STRIPE_MODE, STRIPE_LIVEMODE, mode_webhook_secret, require_live_billing_schema
+)
 
 from database.database import (
     get_db,
@@ -42,11 +47,7 @@ logger = logging.getLogger(__name__)
 # CHECKOUT REQUEST ORIGIN PROTECTION
 # ==========================================
 
-ALLOWED_CHECKOUT_ORIGINS = frozenset({
-
-    "https://applyjo.com"
-
-})
+ALLOWED_CHECKOUT_ORIGINS = ALLOWED_FRONTEND_ORIGINS
 
 
 def validate_checkout_origin(request: Request):
@@ -93,11 +94,6 @@ router = APIRouter(
 # STRIPE ENVIRONMENT CONFIGURATION
 # ==========================================
 
-STRIPE_MODE = os.getenv(
-    "STRIPE_MODE",
-    "test"
-).strip().lower()
-
 if STRIPE_MODE == "test":
 
     stripe.api_key = os.getenv(
@@ -124,8 +120,6 @@ else:
         "STRIPE_MODE must be either 'test' or 'live'"
     )
 
-
-STRIPE_LIVEMODE = STRIPE_MODE == "live"
 
 stripe.max_network_retries = 2
 
@@ -352,19 +346,12 @@ def validate_stripe_configuration():
 
 
 # ==========================================
-# DEVELOPMENT SAFETY CHECK
+# PAYMENT ENVIRONMENT VALIDATION
 # ==========================================
 
 def validate_checkout_environment():
-
     validate_stripe_configuration()
-
-    if STRIPE_MODE != "test":
-
-        raise HTTPException(
-            status_code=503,
-            detail="Live checkout is currently disabled"
-        )
+    require_live_billing_schema()
 
 
 # ==========================================
@@ -617,7 +604,7 @@ def get_selected_plan(
             SELECT
                 plan_id,
                 plan_name,
-                stripe_price_id
+                stripe_price_id, price_cents, currency, billing_interval
             FROM public.subscription_plans
             WHERE plan_id = :plan_id
             AND is_active = true
@@ -653,6 +640,8 @@ def build_stripe_session_params(
 
         "ui_mode": "elements",
 
+        "payment_method_types": ["card"],
+
         "mode": "subscription",
 
         "customer_email": email,
@@ -674,7 +663,7 @@ def build_stripe_session_params(
         "subscription_data": {
             # Immediate-change preflight deliberately supports classic billing only.
             # Endive defaults to flexible for newly created API subscriptions.
-            **({"billing_mode": {"type": "classic"}} if STRIPE_MODE == "test" else {}),
+            "billing_mode": {"type": "classic"},
             "metadata": {
                 "user_id": user_id,
                 "plan_id": plan_id
@@ -682,7 +671,7 @@ def build_stripe_session_params(
         },
 
         "return_url": (
-            "https://applyjo.com/checkout-complete.html"
+            f"{FRONTEND_URL.rstrip('/')}/checkout.html"
             "?session_id={CHECKOUT_SESSION_ID}"
         )
     }
@@ -698,6 +687,11 @@ def create_stripe_session(
 ):
 
     validate_checkout_environment()
+    if STRIPE_LIVEMODE:
+        try:
+            mode_webhook_secret()
+        except ValueError as exc:
+            raise HTTPException(503, str(exc)) from None
 
     return stripe_api_call(
         stripe.checkout.Session.create,
@@ -1665,6 +1659,24 @@ def create_checkout_session(
 
                 db.flush()
 
+
+            # Validate the live Stripe price before exposing a new payment form.
+            if STRIPE_LIVEMODE:
+                try:
+                    mode_webhook_secret()
+                except ValueError as exc:
+                    raise HTTPException(503, str(exc)) from None
+                price = stripe_api_call(stripe.Price.retrieve, stripe_price_id).to_dict()
+                recurring = price.get("recurring") or {}
+                if (price.get("id") != stripe_price_id
+                    or price.get("livemode") is not STRIPE_LIVEMODE
+                    or price.get("active") is not True
+                    or price.get("unit_amount") != plan["price_cents"]
+                    or price.get("currency") != plan["currency"]
+                    or price.get("type") != "recurring"
+                    or recurring.get("interval") != plan["billing_interval"]
+                    or recurring.get("interval_count") != 1):
+                    raise HTTPException(503, "Stripe price configuration mismatch")
 
             # ── Prepare New Stripe Request ─────
 

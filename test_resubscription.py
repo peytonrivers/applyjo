@@ -15,7 +15,7 @@ import stripe_webhook_worker as worker
 from database.database import CheckoutSessions
 
 from subscription_service import (
-    ensure_sandbox_weekly_allowance
+    ensure_mode_weekly_allowance
 )
 
 from test_invoice_pipeline import StripeResponse
@@ -295,7 +295,7 @@ def create_billing_history(db, subscription_id):
     insert_verified_payment(db, subscription_id, STARTED_AT, BILLING_END)
 
 
-    allowance = ensure_sandbox_weekly_allowance(
+    allowance = ensure_mode_weekly_allowance(
 
         db=db,
 

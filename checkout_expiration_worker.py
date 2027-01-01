@@ -4,7 +4,7 @@ import logging
 
 from datetime import datetime, timezone
 
-from sqlalchemy import text
+from payment_environment import billing_text as text
 from sqlalchemy.orm import Session
 
 from database.database import (
@@ -46,14 +46,7 @@ logger = logging.getLogger(__name__)
 # ==========================================
 
 def validate_worker_environment():
-
     validate_checkout_environment()
-
-    if STRIPE_MODE != "test" or STRIPE_LIVEMODE:
-
-        raise RuntimeError(
-            "Live checkout expiration is disabled"
-        )
 
 
 # ==========================================
@@ -83,7 +76,7 @@ def get_expired_authorizations(db: Session):
 
             FROM public.checkout_authorizations AS a
 
-            WHERE a.livemode = false
+            WHERE a.livemode = __STRIPE_LIVEMODE__
 
             AND (
 
@@ -112,7 +105,7 @@ def get_expired_authorizations(db: Session):
                             WHERE s.authorization_id =
                                 a.authorization_id
 
-                            AND s.livemode = false
+                            AND s.livemode = __STRIPE_LIVEMODE__
 
                             AND s.status = 'open'
 
@@ -127,7 +120,7 @@ def get_expired_authorizations(db: Session):
                             WHERE c.authorization_id =
                                 a.authorization_id
 
-                            AND c.livemode = false
+                            AND c.livemode = __STRIPE_LIVEMODE__
 
                         )
 
@@ -178,7 +171,7 @@ def lock_authorization(
         CheckoutAuthorizations.user_id
         == user_id,
 
-        CheckoutAuthorizations.livemode.is_(False)
+        CheckoutAuthorizations.livemode.is_(STRIPE_LIVEMODE)
 
     ).with_for_update().one_or_none()
 
@@ -207,7 +200,7 @@ def recover_pending_attempt(
         CheckoutCreationAttempts.user_id
         == authorization.user_id,
 
-        CheckoutCreationAttempts.livemode.is_(False)
+        CheckoutCreationAttempts.livemode.is_(STRIPE_LIVEMODE)
 
     ).with_for_update().one_or_none()
 
@@ -268,7 +261,7 @@ def get_open_authorized_sessions(
         CheckoutSessions.user_id
         == authorization.user_id,
 
-        CheckoutSessions.livemode.is_(False),
+        CheckoutSessions.livemode.is_(STRIPE_LIVEMODE),
 
         CheckoutSessions.status == "open"
 
@@ -385,7 +378,7 @@ def has_completed_checkout(
         CheckoutSessions.user_id
         == authorization.user_id,
 
-        CheckoutSessions.livemode.is_(False),
+        CheckoutSessions.livemode.is_(STRIPE_LIVEMODE),
 
         CheckoutSessions.status == "complete"
 

@@ -1,6 +1,6 @@
 """Sandbox scheduled-change API orchestration. No arbitrary Stripe IDs from clients."""
 import os
-from sqlalchemy import text
+from payment_environment import billing_text as text, STRIPE_LIVEMODE
 import stripe
 import checkout
 import scheduled_plan_change_service as s
@@ -38,7 +38,7 @@ def public_state(c, sub, journal, now):
     expires = c['authorization_expires_at']
     effective = c['scheduled_effective_at']
     expired = expires is None or expires <= now
-    enabled = os.getenv(s.EXECUTION_FLAG, 'false').lower() == 'true'
+    enabled = os.getenv(s.EXECUTION_FLAG, "true").lower() == 'true'
     ready = (status == 'processing' and _created(c, sub, journal)
              and 'configure_schedule' not in journal and 'release_schedule' not in journal)
     fresh = (status == 'pending' and not journal and c['stripe_schedule_id'] is None
@@ -79,8 +79,8 @@ def current(db,user_id):
     """Restore an unresolved change after reload, including conversion authorizations."""
     s.validate_environment()
     worker.lock_checkout_user(db=db,user_id=user_id)
-    rows=db.execute(text("""SELECT c.change_id,c.change_timing FROM sandbox.subscription_plan_changes c
-        JOIN sandbox.user_subscriptions u ON u.subscription_id=c.subscription_id
+    rows=db.execute(text("""SELECT c.change_id,c.change_timing FROM __BILLING_SCHEMA__.subscription_plan_changes c
+        JOIN __BILLING_SCHEMA__.user_subscriptions u ON u.subscription_id=c.subscription_id
         WHERE u.user_id=:uid AND c.status IN ('pending','processing','awaiting_payment','scheduled')"""),
         {'uid':user_id}).mappings().all()
     s.require(len(rows)<=1,'Ambiguous pending subscription changes.')
@@ -134,7 +134,7 @@ def _find_event(db, op, event_type):
             if not isinstance(req,dict) or req.get('idempotency_key') != op['stripe_idempotency_key']: continue
             created=event.get('created')
             if not (event.get('object')=='event' and event.get('type')==event_type
-                    and event.get('livemode') is False and not event.get('account')
+                    and event.get('livemode') is STRIPE_LIVEMODE and not event.get('account')
                     and event.get('api_version')==op['stripe_api_version']
                     and isinstance(req.get('id'),str) and req['id'].startswith('req_')
                     and type(created) is int and low<=created<=high): return None
