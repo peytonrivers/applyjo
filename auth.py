@@ -110,6 +110,7 @@ def get_current_user_id(
 
     # ── Validate Access Token ────────────────────
 
+    _aj_trace('auth.py:113 get_current_user_id Assign validate_access_token', locals())
     user_session = validate_access_token(
         request=request,
         db=db
@@ -117,6 +118,7 @@ def get_current_user_id(
 
     # ── Return Authenticated User ID ─────────────
 
+    _aj_trace('auth.py:120 get_current_user_id Return', locals())
     return str(user_session.user_id)
 
 # ══════════════════════════════════════════════════
@@ -130,29 +132,36 @@ def get_checkout_user_id(
 
     # ── Retrieve Authentication Cookies ───────────
 
+    _aj_trace('auth.py:133 get_checkout_user_id Assign request_cookie=ACCESS_COOKIE_NAME', locals())
     access_token = request.cookies.get(
         ACCESS_COOKIE_NAME
     )
 
+    _aj_trace('auth.py:137 get_checkout_user_id Assign request_cookie=SIGNUP_COOKIE_NAME', locals())
     signup_token = request.cookies.get(
         SIGNUP_COOKIE_NAME
     )
 
     # ── Validate Registered User ─────────────────
 
+    _aj_trace('auth.py:143 get_checkout_user_id If', locals())
     if access_token:
 
+        _aj_trace('auth.py:145 get_checkout_user_id Assign validate_access_token', locals())
         user_session = validate_access_token(
             request=request,
             db=db
         )
 
+        _aj_trace('auth.py:150 get_checkout_user_id Return', locals())
         return str(user_session.user_id)
 
     # ── Validate Incomplete Registration ─────────
 
+    _aj_trace('auth.py:154 get_checkout_user_id If', locals())
     if signup_token:
 
+        _aj_trace('auth.py:156 get_checkout_user_id Return get_signup_user_id', locals())
         return get_signup_user_id(
             request=request,
             db=db
@@ -160,6 +169,7 @@ def get_checkout_user_id(
 
     # ── Authentication Required ──────────────────
 
+    _aj_trace('auth.py:163 get_checkout_user_id Raise', locals())
     raise HTTPException(
         status_code=401,
         detail="Checkout authentication required"
@@ -175,8 +185,10 @@ def generate_access_token(
     session_expires_at: datetime
 ) -> str:
 
+    _aj_trace('auth.py:178 generate_access_token Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:180 generate_access_token Assign', locals())
     expires_at = min(
         now + timedelta(
             minutes=ACCESS_TOKEN_EXPIRE_MINUTES
@@ -184,6 +196,7 @@ def generate_access_token(
         session_expires_at
     )
 
+    _aj_trace('auth.py:187 generate_access_token Assign', locals())
     payload = {
         "sub": str(user_id),
         "sid": str(session_id),
@@ -192,6 +205,7 @@ def generate_access_token(
         "exp": expires_at
     }
 
+    _aj_trace('auth.py:195 generate_access_token Return jwt.encode', locals())
     return jwt.encode(
         payload,
         ACCESS_SECRET_KEY,
@@ -201,10 +215,12 @@ def generate_access_token(
 
 def generate_refresh_token() -> str:
 
+    _aj_trace('auth.py:204 generate_refresh_token Return', locals())
     return secrets.token_urlsafe(64)
 
 def hash_refresh_token(token: str) -> str:
 
+    _aj_trace('auth.py:208 hash_refresh_token Return', locals())
     return hashlib.sha256(
         token.encode("utf-8")
     ).hexdigest()
@@ -215,6 +231,7 @@ def hash_refresh_token(token: str) -> str:
 
 def generate_signup_token() -> str:
 
+    _aj_trace('auth.py:218 generate_signup_token Return', locals())
     return secrets.token_urlsafe(64)
 
 def invalidate_signup_tokens(
@@ -222,8 +239,10 @@ def invalidate_signup_tokens(
     db: Session
 ):
 
+    _aj_trace('auth.py:225 invalidate_signup_tokens Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:227 invalidate_signup_tokens Expr', locals())
     db.query(SignupCookie).filter(
         SignupCookie.user_id == user_id,
         SignupCookie.invalidated_at.is_(None)
@@ -241,17 +260,22 @@ def create_signup_session(
 
     # ── Retrieve and Lock User ───────────────────
 
+    _aj_trace('auth.py:244 create_signup_session Assign', locals())
     user = db.query(Users).filter(
         Users.user_id == user_id
     ).with_for_update().first()
 
+    _aj_trace('auth.py:248 create_signup_session If', locals())
     if not user:
+        _aj_trace('auth.py:249 create_signup_session Raise', locals())
         raise HTTPException(
             status_code=404,
             detail="User not found"
         )
 
+    _aj_trace('auth.py:254 create_signup_session If', locals())
     if user.signup_complete:
+        _aj_trace('auth.py:255 create_signup_session Raise', locals())
         raise HTTPException(
             status_code=409,
             detail="Registration already completed"
@@ -259,6 +283,7 @@ def create_signup_session(
 
     # ── Invalidate Previous Signup Tokens ────────
 
+    _aj_trace('auth.py:262 create_signup_session Expr', locals())
     invalidate_signup_tokens(
         user_id=user_id,
         db=db
@@ -266,16 +291,20 @@ def create_signup_session(
 
     # ── Generate Signup Token ───────────────────
 
+    _aj_trace('auth.py:269 create_signup_session Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:271 create_signup_session Assign', locals())
     expires_at = now + timedelta(
         minutes=SIGNUP_TOKEN_EXPIRE_MINUTES
     )
 
+    _aj_trace('auth.py:275 create_signup_session Assign', locals())
     signup_token = generate_signup_token()
 
     # ── Store Signup Token Hash ─────────────────
 
+    _aj_trace('auth.py:279 create_signup_session Assign', locals())
     signup_record = SignupCookie(
         signup_id=uuid.uuid4(),
         user_id=user_id,
@@ -285,9 +314,12 @@ def create_signup_session(
         invalidated_at=None
     )
 
+    _aj_trace('auth.py:288 create_signup_session Expr', locals())
     db.add(signup_record)
+    _aj_trace('auth.py:289 create_signup_session Expr', locals())
     db.flush()
 
+    _aj_trace('auth.py:291 create_signup_session Return', locals())
     return {
         "signup_id": signup_record.signup_id,
         "signup_token": signup_token,
@@ -300,8 +332,10 @@ def set_signup_cookie(
     expires_at: datetime
 ):
 
+    _aj_trace('auth.py:303 set_signup_cookie Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:305 set_signup_cookie Assign', locals())
     max_age = max(
         0,
         int(
@@ -309,6 +343,7 @@ def set_signup_cookie(
         )
     )
 
+    _aj_trace('auth.py:312 set_signup_cookie Expr', locals())
     response.set_cookie(
         key=SIGNUP_COOKIE_NAME,
         value=signup_token,
@@ -323,6 +358,7 @@ def clear_signup_cookie(
     response: Response
 ):
 
+    _aj_trace('auth.py:326 clear_signup_cookie Expr', locals())
     response.delete_cookie(
         key=SIGNUP_COOKIE_NAME,
         path="/",
@@ -338,12 +374,15 @@ def get_signup_user_id(
 
     # ── Retrieve Signup Token ───────────────────
 
+    _aj_trace('auth.py:341 get_signup_user_id Assign request_cookie=SIGNUP_COOKIE_NAME', locals())
     signup_token = request.cookies.get(
         SIGNUP_COOKIE_NAME
     )
 
+    _aj_trace('auth.py:345 get_signup_user_id If', locals())
     if not signup_token:
 
+        _aj_trace('auth.py:347 get_signup_user_id Raise', locals())
         raise HTTPException(
             status_code=401,
             detail="Signup token missing"
@@ -351,14 +390,17 @@ def get_signup_user_id(
 
     # ── Hash Signup Token ───────────────────────
 
+    _aj_trace('auth.py:354 get_signup_user_id Assign', locals())
     token_hash = hash_refresh_token(
         signup_token
     )
 
+    _aj_trace('auth.py:358 get_signup_user_id Assign', locals())
     now = datetime.now(timezone.utc)
 
     # ── Validate Signup Token ───────────────────
 
+    _aj_trace('auth.py:362 get_signup_user_id Assign', locals())
     signup_record = db.query(
         SignupCookie
     ).join(
@@ -371,13 +413,16 @@ def get_signup_user_id(
         Users.signup_complete.is_(False)
     ).first()
 
+    _aj_trace('auth.py:374 get_signup_user_id If', locals())
     if not signup_record:
 
+        _aj_trace('auth.py:376 get_signup_user_id Raise', locals())
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired signup token"
         )
 
+    _aj_trace('auth.py:381 get_signup_user_id Return', locals())
     return str(signup_record.user_id)
 
 # ══════════════════════════════════════════════════
@@ -390,8 +435,10 @@ def set_access_cookie(
     session_expires_at: datetime
 ):
 
+    _aj_trace('auth.py:393 set_access_cookie Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:395 set_access_cookie Assign', locals())
     remaining_seconds = max(
         0,
         int(
@@ -399,11 +446,13 @@ def set_access_cookie(
         )
     )
 
+    _aj_trace('auth.py:402 set_access_cookie Assign', locals())
     max_age = min(
         ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         remaining_seconds
     )
 
+    _aj_trace('auth.py:407 set_access_cookie Expr', locals())
     response.set_cookie(
         key=ACCESS_COOKIE_NAME,
         value=access_token,
@@ -421,8 +470,10 @@ def set_refresh_cookie(
     session_expires_at: datetime
 ):
 
+    _aj_trace('auth.py:424 set_refresh_cookie Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:426 set_refresh_cookie Assign', locals())
     max_age = max(
         0,
         int(
@@ -430,6 +481,7 @@ def set_refresh_cookie(
         )
     )
 
+    _aj_trace('auth.py:433 set_refresh_cookie Expr', locals())
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=refresh_token,
@@ -445,6 +497,7 @@ def clear_authentication_cookies(
     response: Response
 ):
 
+    _aj_trace('auth.py:448 clear_authentication_cookies Expr', locals())
     response.delete_cookie(
         key=ACCESS_COOKIE_NAME,
         path="/",
@@ -453,6 +506,7 @@ def clear_authentication_cookies(
         samesite="lax"
     )
 
+    _aj_trace('auth.py:456 clear_authentication_cookies Expr', locals())
     response.delete_cookie(
         key=REFRESH_COOKIE_NAME,
         path="/",
@@ -463,6 +517,7 @@ def clear_authentication_cookies(
 
     # Remove legacy refresh cookie path
 
+    _aj_trace('auth.py:466 clear_authentication_cookies Expr', locals())
     response.delete_cookie(
         key=REFRESH_COOKIE_NAME,
         path="/auth",
@@ -480,12 +535,16 @@ def get_device_information(
     request: Request
 ) -> dict:
 
+    _aj_trace('auth.py:483 get_device_information Assign', locals())
     client_ip = None
 
+    _aj_trace('auth.py:485 get_device_information If', locals())
     if request.client:
 
+        _aj_trace('auth.py:487 get_device_information Try', locals())
         try:
 
+            _aj_trace('auth.py:489 get_device_information Assign', locals())
             client_ip = str(
                 ipaddress.ip_address(
                     request.client.host
@@ -494,16 +553,21 @@ def get_device_information(
 
         except ValueError:
 
+            _aj_trace('auth.py:497 get_device_information Assign', locals())
             client_ip = None
 
+    _aj_trace('auth.py:499 get_device_information Assign', locals())
     user_agent = request.headers.get(
         "user-agent"
     )
 
+    _aj_trace('auth.py:503 get_device_information If', locals())
     if user_agent:
 
+        _aj_trace('auth.py:505 get_device_information Assign', locals())
         user_agent = user_agent[:2048]
 
+    _aj_trace('auth.py:507 get_device_information Return', locals())
     return {
         "ip_address": client_ip,
         "user_agent": user_agent
@@ -520,18 +584,22 @@ def create_user_session(
     db: Session
 ) -> dict:
 
+    _aj_trace('auth.py:523 create_user_session Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:525 create_user_session Assign', locals())
     expires_at = now + timedelta(
         days=SESSION_MAX_LIFETIME_DAYS
     )
 
+    _aj_trace('auth.py:529 create_user_session Assign get_device_information', locals())
     device_information = get_device_information(
         request
     )
 
     # ── Create User Session ─────────────────────
 
+    _aj_trace('auth.py:535 create_user_session Assign', locals())
     user_session = UserSessions(
         session_id=uuid.uuid4(),
         user_id=user_id,
@@ -544,13 +612,17 @@ def create_user_session(
         user_agent=device_information["user_agent"]
     )
 
+    _aj_trace('auth.py:547 create_user_session Expr', locals())
     db.add(user_session)
+    _aj_trace('auth.py:548 create_user_session Expr', locals())
     db.flush()
 
     # ── Generate Refresh Token ──────────────────
 
+    _aj_trace('auth.py:552 create_user_session Assign', locals())
     refresh_token = generate_refresh_token()
 
+    _aj_trace('auth.py:554 create_user_session Assign', locals())
     refresh_record = RefreshCookie(
         refresh_id=uuid.uuid4(),
         session_id=user_session.session_id,
@@ -561,17 +633,21 @@ def create_user_session(
         invalidated_at=None
     )
 
+    _aj_trace('auth.py:564 create_user_session Expr', locals())
     db.add(refresh_record)
+    _aj_trace('auth.py:565 create_user_session Expr', locals())
     db.flush()
 
     # ── Generate Access Token ───────────────────
 
+    _aj_trace('auth.py:569 create_user_session Assign', locals())
     access_token = generate_access_token(
         user_id=user_id,
         session_id=user_session.session_id,
         session_expires_at=expires_at
     )
 
+    _aj_trace('auth.py:575 create_user_session Return', locals())
     return {
         "session_id": user_session.session_id,
         "access_token": access_token,
@@ -591,12 +667,15 @@ def validate_access_token(
 
     # ── Retrieve Access Token ───────────────────
 
+    _aj_trace('auth.py:594 validate_access_token Assign request_cookie=ACCESS_COOKIE_NAME', locals())
     access_token = request.cookies.get(
         ACCESS_COOKIE_NAME
     )
 
+    _aj_trace('auth.py:598 validate_access_token If', locals())
     if not access_token:
 
+        _aj_trace('auth.py:600 validate_access_token Raise', locals())
         raise HTTPException(
             status_code=401,
             detail="Access token missing"
@@ -604,8 +683,10 @@ def validate_access_token(
 
     # ── Validate JWT ────────────────────────────
 
+    _aj_trace('auth.py:607 validate_access_token Try', locals())
     try:
 
+        _aj_trace('auth.py:609 validate_access_token Assign jwt.decode', locals())
         payload = jwt.decode(
             access_token,
             ACCESS_SECRET_KEY,
@@ -617,20 +698,26 @@ def validate_access_token(
             }
         )
 
+        _aj_trace('auth.py:620 validate_access_token If', locals())
         if payload.get("type") != "access":
 
+            _aj_trace('auth.py:622 validate_access_token Raise', locals())
             raise ValueError(
                 "Invalid token type"
             )
 
+        _aj_trace('auth.py:626 validate_access_token Assign', locals())
         user_id = payload.get("sub")
 
+        _aj_trace('auth.py:628 validate_access_token Assign', locals())
         session_id = uuid.UUID(
             payload["sid"]
         )
 
+        _aj_trace('auth.py:632 validate_access_token If', locals())
         if not user_id:
 
+            _aj_trace('auth.py:634 validate_access_token Raise', locals())
             raise ValueError(
                 "Missing user ID"
             )
@@ -642,6 +729,7 @@ def validate_access_token(
         TypeError
     ):
 
+        _aj_trace('auth.py:645 validate_access_token Raise', locals())
         raise HTTPException(
             status_code=401,
             detail="Invalid access token"
@@ -649,8 +737,10 @@ def validate_access_token(
 
     # ── Validate Database Session ───────────────
 
+    _aj_trace('auth.py:652 validate_access_token Assign', locals())
     now = datetime.now(timezone.utc)
 
+    _aj_trace('auth.py:654 validate_access_token Assign', locals())
     user_session = db.query(
         UserSessions
     ).join(
@@ -664,13 +754,16 @@ def validate_access_token(
         Users.signup_complete.is_(True)
     ).first()
 
+    _aj_trace('auth.py:667 validate_access_token If', locals())
     if not user_session:
 
+        _aj_trace('auth.py:669 validate_access_token Raise', locals())
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired session"
         )
 
+    _aj_trace('auth.py:674 validate_access_token Return', locals())
     return user_session
 
 def create_access_token(data: dict):
@@ -702,6 +795,7 @@ def login_page(
 
     # Local import prevents circular imports.
 
+    _aj_trace('auth.py:705 login_page ImportFrom', locals())
     from account_service import (
 
         bind_routing_to_oauth_state,
@@ -711,15 +805,18 @@ def login_page(
     )
 
 
+    _aj_trace('auth.py:714 login_page Try', locals())
     try:
 
         # ── Generate Unique OAuth State ─────────────
 
+        _aj_trace('auth.py:718 login_page Assign', locals())
         state = secrets.token_urlsafe(32)
 
 
         # ── Bind Centralized Routing Request ─────────
 
+        _aj_trace('auth.py:723 login_page Assign bind_routing_to_oauth_state', locals())
         routing_bound = bind_routing_to_oauth_state(
 
             db=db,
@@ -733,6 +830,7 @@ def login_page(
 
         # ── Prepare Google OAuth Parameters ─────────
 
+        _aj_trace('auth.py:736 login_page Assign', locals())
         query_params = {
 
             "client_id": GOOGLE_CLIENT_ID,
@@ -760,6 +858,7 @@ def login_page(
 
         # ── Build Google Authentication URL ─────────
 
+        _aj_trace('auth.py:763 login_page Assign', locals())
         url = (
 
             "https://accounts.google.com/o/oauth2/v2/auth"
@@ -771,6 +870,7 @@ def login_page(
 
         # ── Create Authentication Redirect ─────────
 
+        _aj_trace('auth.py:774 login_page Assign', locals())
         response = RedirectResponse(
 
             url=url,
@@ -782,6 +882,7 @@ def login_page(
 
         # ── Store Temporary OAuth State ────────────
 
+        _aj_trace('auth.py:785 login_page Expr', locals())
         response.set_cookie(
 
             key=GOOGLE_STATE_COOKIE_NAME,
@@ -803,26 +904,33 @@ def login_page(
 
         # ── Prevent Response Caching ───────────────
 
+        _aj_trace('auth.py:806 login_page Assign', locals())
         response.headers["Cache-Control"] = "no-store"
 
+        _aj_trace('auth.py:808 login_page Assign', locals())
         response.headers["Referrer-Policy"] = "no-referrer"
 
 
         # ── Commit OAuth Routing Association ────────
 
+        _aj_trace('auth.py:813 login_page Expr db.commit', locals())
         db.commit()
 
 
+        _aj_trace('auth.py:816 login_page Return', locals())
         return response
 
 
     except HTTPException as exc:
 
+        _aj_trace('auth.py:821 login_page Expr db.rollback', locals())
         db.rollback()
 
 
+        _aj_trace('auth.py:824 login_page If', locals())
         if exc.status_code == 401:
 
+            _aj_trace('auth.py:826 login_page Assign', locals())
             response = RedirectResponse(
 
                 url=f"{FRONTEND_URL}/error.html",
@@ -832,6 +940,7 @@ def login_page(
             )
 
 
+            _aj_trace('auth.py:835 login_page Expr clear_routing_cookie', locals())
             clear_routing_cookie(
 
                 response=response
@@ -839,20 +948,25 @@ def login_page(
             )
 
 
+            _aj_trace('auth.py:842 login_page Assign', locals())
             response.headers["Cache-Control"] = "no-store"
 
 
+            _aj_trace('auth.py:845 login_page Return', locals())
             return response
 
 
+        _aj_trace('auth.py:848 login_page Raise', locals())
         raise
 
 
     except Exception:
 
+        _aj_trace('auth.py:853 login_page Expr db.rollback', locals())
         db.rollback()
 
 
+        _aj_trace('auth.py:856 login_page Raise', locals())
         raise HTTPException(
 
             status_code=500,
@@ -877,6 +991,7 @@ async def retrieve_information(
     # ── Error Response Helper ─────────────────────
 
 
+    _aj_trace('auth.py:880 retrieve_information ImportFrom', locals())
     from account_service import (
         authenticate_routing_request,
         clear_routing_cookie
@@ -884,6 +999,7 @@ async def retrieve_information(
 
     def authentication_error():
 
+        _aj_trace('auth.py:887 retrieve_information.authentication_error Assign', locals())
         response = RedirectResponse(
 
             url=f"{FRONTEND_URL}/error.html",
@@ -895,6 +1011,7 @@ async def retrieve_information(
 
         # ── Remove Temporary OAuth State ────────────
 
+        _aj_trace('auth.py:898 retrieve_information.authentication_error Expr', locals())
         response.delete_cookie(
 
             key=GOOGLE_STATE_COOKIE_NAME,
@@ -912,6 +1029,7 @@ async def retrieve_information(
 
         # ── Remove Temporary Account Routing Cookie ─
 
+        _aj_trace('auth.py:915 retrieve_information.authentication_error Expr clear_routing_cookie', locals())
         clear_routing_cookie(
 
             response=response
@@ -921,20 +1039,25 @@ async def retrieve_information(
 
         # ── Prevent Response Caching ────────────────
 
+        _aj_trace('auth.py:924 retrieve_information.authentication_error Assign', locals())
         response.headers["Cache-Control"] = "no-store"
 
+        _aj_trace('auth.py:926 retrieve_information.authentication_error Assign', locals())
         response.headers["Referrer-Policy"] = "no-referrer"
 
 
+        _aj_trace('auth.py:929 retrieve_information.authentication_error Return', locals())
         return response
 
 
     # ── Validate OAuth State Cookie ───────────────
 
+    _aj_trace('auth.py:934 retrieve_information Assign request_cookie=GOOGLE_STATE_COOKIE_NAME', locals())
     stored_state = request.cookies.get(
         GOOGLE_STATE_COOKIE_NAME
     )
 
+    _aj_trace('auth.py:938 retrieve_information If', locals())
     if (
         error
         or not code
@@ -945,14 +1068,17 @@ async def retrieve_information(
             stored_state.encode("utf-8")
         )
     ):
+        _aj_trace('auth.py:948 retrieve_information Return authentication_error', locals())
         return authentication_error()
 
+    _aj_trace('auth.py:950 retrieve_information Try', locals())
     try:
 
         # ══════════════════════════════════════════
         # VALIDATE SIGNED OAUTH STATE
         # ══════════════════════════════════════════
 
+        _aj_trace('auth.py:956 retrieve_information Assign jwt.decode', locals())
         state_payload = jwt.decode(
             state,
             ACCESS_SECRET_KEY,
@@ -963,27 +1089,34 @@ async def retrieve_information(
             }
         )
 
+        _aj_trace('auth.py:966 retrieve_information If', locals())
         if (
             state_payload.get("type")
             != "google_oauth_state"
         ):
+            _aj_trace('auth.py:970 retrieve_information Return authentication_error', locals())
             return authentication_error()
 
 
         # ── Retrieve Selected Subscription ────────
 
+        _aj_trace('auth.py:975 retrieve_information Assign', locals())
         selected_plan_id = state_payload.get(
             "plan_id"
         )
 
+        _aj_trace('auth.py:979 retrieve_information Assign', locals())
         checkout_url = None
 
+        _aj_trace('auth.py:981 retrieve_information If', locals())
         if selected_plan_id is not None:
 
+            _aj_trace('auth.py:983 retrieve_information Assign', locals())
             selected_plan_id = str(
                 uuid.UUID(selected_plan_id)
             )
 
+            _aj_trace('auth.py:987 retrieve_information Assign', locals())
             checkout_url = (
                 f"{FRONTEND_URL}/checkout.html?"
                 + urlencode({
@@ -998,8 +1131,10 @@ async def retrieve_information(
 
         # ── Exchange Google Authorization Code ───
 
+        _aj_trace('auth.py:1001 retrieve_information Assign', locals())
         token_url = "https://oauth2.googleapis.com/token"
 
+        _aj_trace('auth.py:1003 retrieve_information Assign', locals())
         data = {
             "code": code,
             "client_id": GOOGLE_CLIENT_ID,
@@ -1008,34 +1143,44 @@ async def retrieve_information(
             "grant_type": "authorization_code"
         }
 
+        _aj_trace('auth.py:1011 retrieve_information AsyncWith', locals())
         async with httpx.AsyncClient(
             timeout=15.0
         ) as client:
 
+            _aj_trace('auth.py:1015 retrieve_information Assign client.post', locals())
             client_data = await client.post(
                 token_url,
                 data=data
             )
 
+            _aj_trace('auth.py:1020 retrieve_information If', locals())
             if client_data.status_code != 200:
+                _aj_trace('auth.py:1021 retrieve_information Return authentication_error', locals())
                 return authentication_error()
 
+            _aj_trace('auth.py:1023 retrieve_information Assign', locals())
             info = client_data.json()
 
+            _aj_trace('auth.py:1025 retrieve_information Assign', locals())
             google_access_token = info.get(
                 "access_token"
             )
 
+            _aj_trace('auth.py:1029 retrieve_information If', locals())
             if not google_access_token:
+                _aj_trace('auth.py:1030 retrieve_information Return authentication_error', locals())
                 return authentication_error()
 
 
             # ── Retrieve Google User Information ─
 
+            _aj_trace('auth.py:1035 retrieve_information Assign', locals())
             userinfo_url = (
                 "https://openidconnect.googleapis.com/v1/userinfo"
             )
 
+            _aj_trace('auth.py:1039 retrieve_information Assign client.get', locals())
             information = await client.get(
                 userinfo_url,
                 headers={
@@ -1045,26 +1190,35 @@ async def retrieve_information(
                 }
             )
 
+            _aj_trace('auth.py:1048 retrieve_information If', locals())
             if information.status_code != 200:
+                _aj_trace('auth.py:1049 retrieve_information Return authentication_error', locals())
                 return authentication_error()
 
+            _aj_trace('auth.py:1051 retrieve_information Assign', locals())
             google_user = information.json()
 
+            _aj_trace('auth.py:1053 retrieve_information Assign', locals())
             google_sub = google_user.get("sub")
 
+            _aj_trace('auth.py:1055 retrieve_information Assign', locals())
             email = google_user.get("email")
 
+            _aj_trace('auth.py:1057 retrieve_information Assign', locals())
             picture = google_user.get("picture")
 
+            _aj_trace('auth.py:1059 retrieve_information Assign', locals())
             email_verified = google_user.get(
                 "email_verified"
             )
 
+            _aj_trace('auth.py:1063 retrieve_information If', locals())
             if (
                 not google_sub
                 or not email
                 or email_verified is not True
             ):
+                _aj_trace('auth.py:1068 retrieve_information Return authentication_error', locals())
                 return authentication_error()
 
 
@@ -1074,6 +1228,7 @@ async def retrieve_information(
 
         # ── Retrieve Existing ApplyJo User ────────
 
+        _aj_trace('auth.py:1077 retrieve_information Assign', locals())
         user = db.query(Users).filter(
             Users.google_sub == google_sub
         ).with_for_update().first()
@@ -1081,8 +1236,10 @@ async def retrieve_information(
 
         # ── Create New User ───────────────────────
 
+        _aj_trace('auth.py:1084 retrieve_information If', locals())
         if not user:
 
+            _aj_trace('auth.py:1086 retrieve_information Assign', locals())
             user = Users(
                 google_sub=google_sub,
                 email=email,
@@ -1090,7 +1247,9 @@ async def retrieve_information(
                 signup_complete=False
             )
 
+            _aj_trace('auth.py:1093 retrieve_information Expr', locals())
             db.add(user)
+            _aj_trace('auth.py:1094 retrieve_information Expr', locals())
             db.flush()
 
 
@@ -1098,15 +1257,19 @@ async def retrieve_information(
 
         else:
 
+            _aj_trace('auth.py:1101 retrieve_information Assign', locals())
             user.email = email
 
+            _aj_trace('auth.py:1103 retrieve_information Assign', locals())
             user.profile_photo_url = picture
 
+        _aj_trace('auth.py:1105 retrieve_information Assign', locals())
         user_id = str(user.user_id)
 
 
         # ── Authenticate Original Account Routing Request ─
 
+        _aj_trace('auth.py:1110 retrieve_information Assign authenticate_routing_request', locals())
         routing_authenticated = authenticate_routing_request(
 
             db=db,
@@ -1122,8 +1285,10 @@ async def retrieve_information(
 
         # ── Determine Authentication Continuation URL ──────
 
+        _aj_trace('auth.py:1125 retrieve_information If', locals())
         if routing_authenticated:
 
+            _aj_trace('auth.py:1127 retrieve_information Assign', locals())
             continuation_url = (
                 ACCOUNT_ROUTER_CONTINUATION_URL
             )
@@ -1133,14 +1298,17 @@ async def retrieve_information(
 
             # Temporary compatibility with direct Google login.
 
+            _aj_trace('auth.py:1136 retrieve_information If', locals())
             if user.signup_complete:
 
+                _aj_trace('auth.py:1138 retrieve_information Assign', locals())
                 continuation_url = (
                     f"{FRONTEND_URL}/apply.html"
                 )
 
             else:
 
+                _aj_trace('auth.py:1144 retrieve_information Assign', locals())
                 continuation_url = (
                     f"{FRONTEND_URL}/signup.html"
                 )
@@ -1149,10 +1317,12 @@ async def retrieve_information(
         # COMPLETED REGISTRATION
         # ══════════════════════════════════════════
 
+        _aj_trace('auth.py:1152 retrieve_information If', locals())
         if user.signup_complete:
 
             # ── Create Production Session ────────
 
+            _aj_trace('auth.py:1156 retrieve_information Assign create_user_session', locals())
             authentication_session = create_user_session(
                 user_id=user_id,
                 request=request,
@@ -1162,6 +1332,7 @@ async def retrieve_information(
 
             # ── Invalidate Remaining Signup Tokens
 
+            _aj_trace('auth.py:1165 retrieve_information Expr', locals())
             invalidate_signup_tokens(
                 user_id=user_id,
                 db=db
@@ -1170,6 +1341,7 @@ async def retrieve_information(
 
             # ── Determine Redirect Destination ───
 
+            _aj_trace('auth.py:1173 retrieve_information Assign', locals())
             response = RedirectResponse(
                 url=continuation_url,
                 status_code=302
@@ -1178,6 +1350,7 @@ async def retrieve_information(
 
             # ── Issue Access Cookie ───────────────
 
+            _aj_trace('auth.py:1181 retrieve_information Expr set_access_cookie', locals())
             set_access_cookie(
                 response=response,
                 access_token=authentication_session[
@@ -1191,6 +1364,7 @@ async def retrieve_information(
 
             # ── Issue Refresh Cookie ──────────────
 
+            _aj_trace('auth.py:1194 retrieve_information Expr set_refresh_cookie', locals())
             set_refresh_cookie(
                 response=response,
                 refresh_token=authentication_session[
@@ -1204,6 +1378,7 @@ async def retrieve_information(
 
             # ── Remove Signup Cookie ──────────────
 
+            _aj_trace('auth.py:1207 retrieve_information Expr clear_signup_cookie', locals())
             clear_signup_cookie(
                 response=response
             )
@@ -1217,6 +1392,7 @@ async def retrieve_information(
 
             # ── Create Temporary Signup Session ──
 
+            _aj_trace('auth.py:1220 retrieve_information Assign create_signup_session', locals())
             signup_session = create_signup_session(
                 user_id=user_id,
                 db=db
@@ -1225,6 +1401,7 @@ async def retrieve_information(
 
             # ── Determine Redirect Destination ───
 
+            _aj_trace('auth.py:1228 retrieve_information Assign', locals())
             response = RedirectResponse(
                 url=continuation_url,
                 status_code=302
@@ -1233,6 +1410,7 @@ async def retrieve_information(
 
             # ── Remove Existing Production Cookies
 
+            _aj_trace('auth.py:1236 retrieve_information Expr clear_authentication_cookies', locals())
             clear_authentication_cookies(
                 response=response
             )
@@ -1240,6 +1418,7 @@ async def retrieve_information(
 
             # ── Issue Signup Cookie ───────────────
 
+            _aj_trace('auth.py:1243 retrieve_information Expr set_signup_cookie', locals())
             set_signup_cookie(
                 response=response,
                 signup_token=signup_session[
@@ -1257,6 +1436,7 @@ async def retrieve_information(
 
         # ── Remove Temporary OAuth State Cookie ──
 
+        _aj_trace('auth.py:1260 retrieve_information Expr', locals())
         response.delete_cookie(
             key=GOOGLE_STATE_COOKIE_NAME,
             path="/api/auth/google/callback",
@@ -1268,6 +1448,7 @@ async def retrieve_information(
 
         # ── Remove Legacy Authentication Cookies ─
 
+        _aj_trace('auth.py:1271 retrieve_information Expr', locals())
         response.delete_cookie(
             key="access_token",
             domain=".applyjo.com",
@@ -1277,6 +1458,7 @@ async def retrieve_information(
             samesite="none"
         )
 
+        _aj_trace('auth.py:1280 retrieve_information Expr', locals())
         response.delete_cookie(
             key="refresh_token",
             domain=".applyjo.com",
@@ -1289,24 +1471,30 @@ async def retrieve_information(
 
         # ── Prevent Response Caching ──────────────
 
+        _aj_trace('auth.py:1292 retrieve_information Assign', locals())
         response.headers["Cache-Control"] = "no-store"
 
 
         # ── Commit All Database Changes ──────────
 
+        _aj_trace('auth.py:1297 retrieve_information Expr db.commit', locals())
         db.commit()
 
+        _aj_trace('auth.py:1299 retrieve_information Return', locals())
         return response
 
     except Exception as e:
 
+        _aj_trace('auth.py:1303 retrieve_information Expr db.rollback', locals())
         db.rollback()
 
+        _aj_trace('auth.py:1305 retrieve_information Expr', locals())
         print(
             f"Google authentication failed: "
             f"{type(e).__name__}"
         )
 
+        _aj_trace('auth.py:1310 retrieve_information Return authentication_error', locals())
         return authentication_error()
 
 
@@ -1317,16 +1505,20 @@ def refresh_tokens(
     db: Session = Depends(get_db)
 ):
 
+    _aj_trace('auth.py:1320 refresh_tokens Try', locals())
     try:
 
         # ── Retrieve Refresh Token ──────────────────
 
+        _aj_trace('auth.py:1324 refresh_tokens Assign request_cookie=REFRESH_COOKIE_NAME', locals())
         refresh_token = request.cookies.get(
             REFRESH_COOKIE_NAME
         )
 
+        _aj_trace('auth.py:1328 refresh_tokens If', locals())
         if not refresh_token:
 
+            _aj_trace('auth.py:1330 refresh_tokens Raise', locals())
             raise HTTPException(
                 status_code=401,
                 detail="Refresh token missing"
@@ -1334,20 +1526,24 @@ def refresh_tokens(
 
         # ── Hash Refresh Token ──────────────────────
 
+        _aj_trace('auth.py:1337 refresh_tokens Assign', locals())
         token_hash = hash_refresh_token(
             refresh_token
         )
 
         # ── Retrieve Refresh Token Record ───────────
 
+        _aj_trace('auth.py:1343 refresh_tokens Assign', locals())
         refresh_record = db.query(
             RefreshCookie
         ).filter(
             RefreshCookie.token_hash == token_hash
         ).first()
 
+        _aj_trace('auth.py:1349 refresh_tokens If', locals())
         if not refresh_record:
 
+            _aj_trace('auth.py:1351 refresh_tokens Raise', locals())
             raise HTTPException(
                 status_code=401,
                 detail="Invalid refresh token"
@@ -1355,6 +1551,7 @@ def refresh_tokens(
 
         # ── Retrieve and Lock User Session ──────────
 
+        _aj_trace('auth.py:1358 refresh_tokens Assign', locals())
         user_session = db.query(
             UserSessions
         ).filter(
@@ -1362,8 +1559,10 @@ def refresh_tokens(
             refresh_record.session_id
         ).with_for_update().first()
 
+        _aj_trace('auth.py:1365 refresh_tokens If', locals())
         if not user_session:
 
+            _aj_trace('auth.py:1367 refresh_tokens Raise', locals())
             raise HTTPException(
                 status_code=401,
                 detail="User session not found"
@@ -1371,12 +1570,16 @@ def refresh_tokens(
 
         # ── Revalidate Refresh Token After Lock ─────
 
+        _aj_trace('auth.py:1374 refresh_tokens Expr', locals())
         db.refresh(refresh_record)
 
+        _aj_trace('auth.py:1376 refresh_tokens Assign', locals())
         now = datetime.now(timezone.utc)
 
+        _aj_trace('auth.py:1378 refresh_tokens If', locals())
         if refresh_record.invalidated_at is not None:
 
+            _aj_trace('auth.py:1380 refresh_tokens Raise', locals())
             raise HTTPException(
                 status_code=401,
                 detail="Refresh token invalidated"
@@ -1384,11 +1587,13 @@ def refresh_tokens(
 
         # ── Validate User Session ───────────────────
 
+        _aj_trace('auth.py:1387 refresh_tokens If', locals())
         if (
             user_session.revoked_at is not None
             or user_session.expires_at <= now
         ):
 
+            _aj_trace('auth.py:1392 refresh_tokens Raise', locals())
             raise HTTPException(
                 status_code=401,
                 detail="Invalid or expired user session"
@@ -1396,6 +1601,7 @@ def refresh_tokens(
 
         # ── Validate Registered User ────────────────
 
+        _aj_trace('auth.py:1399 refresh_tokens Assign', locals())
         user = db.query(
             Users
         ).filter(
@@ -1403,8 +1609,10 @@ def refresh_tokens(
             Users.signup_complete.is_(True)
         ).first()
 
+        _aj_trace('auth.py:1406 refresh_tokens If', locals())
         if not user:
 
+            _aj_trace('auth.py:1408 refresh_tokens Raise', locals())
             raise HTTPException(
                 status_code=401,
                 detail="Invalid registered user"
@@ -1412,6 +1620,7 @@ def refresh_tokens(
 
         # ── Determine Refresh Token Rotation ───────
 
+        _aj_trace('auth.py:1415 refresh_tokens Assign', locals())
         rotation_required = (
             now >= (
                 user_session.last_rotated_at
@@ -1421,24 +1630,30 @@ def refresh_tokens(
             )
         )
 
+        _aj_trace('auth.py:1424 refresh_tokens Assign', locals())
         new_refresh_token = None
 
         # ── Rotate Refresh Token If Required ────────
 
+        _aj_trace('auth.py:1428 refresh_tokens If', locals())
         if rotation_required:
 
             # Invalidate Existing Refresh Token
 
+            _aj_trace('auth.py:1432 refresh_tokens Assign', locals())
             refresh_record.invalidated_at = now
 
+            _aj_trace('auth.py:1434 refresh_tokens Expr', locals())
             db.flush()
 
             # Generate New Refresh Token
 
+            _aj_trace('auth.py:1438 refresh_tokens Assign', locals())
             new_refresh_token = generate_refresh_token()
 
             # Store New Refresh Token Hash
 
+            _aj_trace('auth.py:1442 refresh_tokens Assign', locals())
             new_refresh_record = RefreshCookie(
                 refresh_id=uuid.uuid4(),
                 session_id=user_session.session_id,
@@ -1449,18 +1664,22 @@ def refresh_tokens(
                 invalidated_at=None
             )
 
+            _aj_trace('auth.py:1452 refresh_tokens Expr', locals())
             db.add(new_refresh_record)
 
             # Update Last Rotation Time
 
+            _aj_trace('auth.py:1456 refresh_tokens Assign', locals())
             user_session.last_rotated_at = now
 
         # ── Update Last Active Time ─────────────────
 
+        _aj_trace('auth.py:1460 refresh_tokens Assign', locals())
         user_session.last_active_at = now
 
         # ── Generate New Access Token ───────────────
 
+        _aj_trace('auth.py:1464 refresh_tokens Assign', locals())
         new_access_token = generate_access_token(
             user_id=str(user_session.user_id),
             session_id=user_session.session_id,
@@ -1469,6 +1688,7 @@ def refresh_tokens(
 
         # ── Issue New Access Cookie ─────────────────
 
+        _aj_trace('auth.py:1472 refresh_tokens Expr set_access_cookie', locals())
         set_access_cookie(
             response=response,
             access_token=new_access_token,
@@ -1477,8 +1697,10 @@ def refresh_tokens(
 
         # ── Issue New Refresh Cookie If Rotated ─────
 
+        _aj_trace('auth.py:1480 refresh_tokens If', locals())
         if new_refresh_token is not None:
 
+            _aj_trace('auth.py:1482 refresh_tokens Expr set_refresh_cookie', locals())
             set_refresh_cookie(
                 response=response,
                 refresh_token=new_refresh_token,
@@ -1487,14 +1709,17 @@ def refresh_tokens(
 
         # ── Prevent Authentication Response Caching ─
 
+        _aj_trace('auth.py:1490 refresh_tokens Assign', locals())
         response.headers["Cache-Control"] = "no-store"
 
         # ── Commit All Database Changes ──────────────
 
+        _aj_trace('auth.py:1494 refresh_tokens Expr db.commit', locals())
         db.commit()
 
         # ── Successful Response ─────────────────────
 
+        _aj_trace('auth.py:1498 refresh_tokens Return', locals())
         return {
             "authenticated": True,
             "refresh_token_rotated": rotation_required
@@ -1502,13 +1727,17 @@ def refresh_tokens(
 
     except HTTPException:
 
+        _aj_trace('auth.py:1505 refresh_tokens Expr db.rollback', locals())
         db.rollback()
+        _aj_trace('auth.py:1506 refresh_tokens Raise', locals())
         raise
 
     except Exception:
 
+        _aj_trace('auth.py:1510 refresh_tokens Expr db.rollback', locals())
         db.rollback()
 
+        _aj_trace('auth.py:1512 refresh_tokens Raise', locals())
         raise HTTPException(
             status_code=500,
             detail="Unable to refresh authentication"
@@ -1522,10 +1751,12 @@ def verify_signup_session(
 
     # ── Prevent Authentication Response Caching ──
 
+    _aj_trace('auth.py:1525 verify_signup_session Assign', locals())
     response.headers["Cache-Control"] = "no-store"
 
     # ── Successful Signup Authentication ────────
 
+    _aj_trace('auth.py:1529 verify_signup_session Return', locals())
     return {
         "authenticated": True
     }
@@ -1539,6 +1770,7 @@ def verify_user_session(
 
     # ── Validate Access Token ────────────────────
 
+    _aj_trace('auth.py:1542 verify_user_session Assign validate_access_token', locals())
     user_session = validate_access_token(
         request=request,
         db=db
@@ -1546,10 +1778,12 @@ def verify_user_session(
 
     # ── Prevent Authentication Response Caching ──
 
+    _aj_trace('auth.py:1549 verify_user_session Assign', locals())
     response.headers["Cache-Control"] = "no-store"
 
     # ── Successful Authentication ───────────────
 
+    _aj_trace('auth.py:1553 verify_user_session Return', locals())
     return {
         "authenticated": True
     }
@@ -1696,3 +1930,119 @@ def logout(
             status_code=500,
             detail="Unable to log out"
         )
+
+
+# APPLYJO_AUTH_TRACE_BEGIN
+
+def _aj_trace(label, scope):
+    try:
+        import sys
+        from urllib.parse import urlsplit
+
+        parts = [label]
+
+        known_cookies = (
+            "__Host-applyjo_routing",
+            "applyjo_google_state",
+            "applyjo_access_token",
+            "applyjo_refresh_token",
+            "applyjo_signup_token",
+        )
+
+        request = scope.get("request")
+
+        if request is not None:
+            parts.append(
+                "host=" + str(request.url.hostname)
+            )
+
+            parts.append(
+                "cookies=" + repr({
+                    name: name in request.cookies
+                    for name in known_cookies
+                })
+            )
+
+        response = scope.get("response")
+
+        if response is not None and hasattr(response, "headers"):
+            parts.append(
+                "response_status=" + str(response.status_code)
+            )
+
+            issued = []
+
+            for raw in response.headers.getlist("set-cookie"):
+                name = raw.split("=", 1)[0].strip()
+
+                if name in known_cookies:
+                    action = (
+                        ":delete"
+                        if "max-age=0" in raw.lower()
+                        else ":set"
+                    )
+
+                    issued.append(name + action)
+
+            parts.append(
+                "response_cookies=" + repr(issued)
+            )
+
+            location = response.headers.get("location")
+
+            if location:
+                parsed = urlsplit(location)
+
+                parts.append(
+                    "redirect="
+                    + str(parsed.hostname or "relative")
+                    + parsed.path
+                )
+
+        for name in (
+            "stored_state",
+            "routing_token",
+            "access_token",
+            "refresh_token",
+            "signup_token",
+            "google_access_token",
+            "user_id",
+            "code",
+            "state",
+        ):
+            if name in scope:
+                parts.append(
+                    name + "_present=" + str(bool(scope[name]))
+                )
+
+        for name in ("client_data", "information"):
+            if name in scope and hasattr(scope[name], "status_code"):
+                parts.append(
+                    name + "_status=" + str(scope[name].status_code)
+                )
+
+        if "routing_authenticated" in scope:
+            parts.append(
+                "routing_authenticated="
+                + str(bool(scope["routing_authenticated"]))
+            )
+
+        exc = sys.exc_info()[1]
+
+        if exc is not None:
+            parts.append("exception=" + type(exc).__name__)
+
+            if hasattr(exc, "status_code"):
+                parts.append(
+                    "exception_status=" + str(exc.status_code)
+                )
+
+        print(
+            "[AUTH_TRACE] " + " ".join(parts),
+            flush=True
+        )
+
+    except Exception:
+        pass
+
+# APPLYJO_AUTH_TRACE_END

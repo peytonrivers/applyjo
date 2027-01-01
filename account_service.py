@@ -76,10 +76,13 @@ def validate_account_routing_origin(
     request: Request
 ):
 
+    _aj_trace('account_service.py:79 validate_account_routing_origin ImportFrom', locals())
     from auth import ALLOWED_FRONTEND_ORIGINS
 
+    _aj_trace('account_service.py:81 validate_account_routing_origin If', locals())
     if request.headers.get("origin") not in ALLOWED_FRONTEND_ORIGINS:
 
+        _aj_trace('account_service.py:83 validate_account_routing_origin Raise', locals())
         raise HTTPException(
             status_code=403,
             detail="Invalid request origin."
@@ -95,22 +98,27 @@ def validate_routing_plan(
     payload: AccountRouteRequest
 ):
 
+    _aj_trace('account_service.py:98 validate_routing_plan If', locals())
     if payload.selected_plan_id is None:
 
+        _aj_trace('account_service.py:100 validate_routing_plan Return', locals())
         return
 
 
+    _aj_trace('account_service.py:103 validate_routing_plan If', locals())
     if payload.goal_destination not in (
         "checkout",
         "settings"
     ):
 
+        _aj_trace('account_service.py:108 validate_routing_plan Raise', locals())
         raise HTTPException(
             status_code=400,
             detail="Invalid destination for plan selection."
         )
 
 
+    _aj_trace('account_service.py:114 validate_routing_plan Assign', locals())
     plan_id = db.execute(
         text("""
             SELECT plan_id
@@ -127,8 +135,10 @@ def validate_routing_plan(
     ).scalar_one_or_none()
 
 
+    _aj_trace('account_service.py:130 validate_routing_plan If', locals())
     if plan_id is None:
 
+        _aj_trace('account_service.py:132 validate_routing_plan Raise', locals())
         raise HTTPException(
             status_code=404,
             detail="Subscription plan not found."
@@ -143,6 +153,7 @@ def hash_routing_token(
     token: str
 ) -> str:
 
+    _aj_trace('account_service.py:146 hash_routing_token Return', locals())
     return hashlib.sha256(
         token.encode("utf-8")
     ).hexdigest()
@@ -157,6 +168,7 @@ def set_routing_cookie(
     routing_token: str
 ):
 
+    _aj_trace('account_service.py:160 set_routing_cookie Expr', locals())
     response.set_cookie(
 
         key=ROUTING_COOKIE_NAME,
@@ -184,6 +196,7 @@ def clear_routing_cookie(
     response: Response
 ):
 
+    _aj_trace('account_service.py:187 clear_routing_cookie Expr', locals())
     response.delete_cookie(
 
         key=ROUTING_COOKIE_NAME,
@@ -211,6 +224,7 @@ def create_account_routing_request(
 
 ):
 
+    _aj_trace('account_service.py:214 create_account_routing_request Expr validate_routing_plan', locals())
     validate_routing_plan(
         db=db,
         payload=payload
@@ -219,11 +233,13 @@ def create_account_routing_request(
 
     # ── Generate Random Routing Token ─────────────
 
+    _aj_trace('account_service.py:222 create_account_routing_request Assign', locals())
     routing_token = secrets.token_urlsafe(32)
 
 
     # ── Store Only The Token Hash ─────────────────
 
+    _aj_trace('account_service.py:227 create_account_routing_request Expr', locals())
     db.execute(
         text("""
 
@@ -275,6 +291,7 @@ def create_account_routing_request(
     )
 
 
+    _aj_trace('account_service.py:278 create_account_routing_request Return', locals())
     return routing_token
 
 # ============================================================
@@ -291,12 +308,14 @@ def resolve_requested_destination(
 
 ):
 
+    _aj_trace('account_service.py:294 resolve_requested_destination Expr validate_routing_plan', locals())
     validate_routing_plan(
         db=db,
         payload=payload
     )
 
 
+    _aj_trace('account_service.py:300 resolve_requested_destination Assign resolve_account_route', locals())
     route = resolve_account_route(
 
         db=db,
@@ -310,6 +329,7 @@ def resolve_requested_destination(
 
     # ── Respect Requested Settings Destination ────
 
+    _aj_trace('account_service.py:313 resolve_requested_destination If', locals())
     if (
 
         payload.goal_destination == "settings"
@@ -320,15 +340,19 @@ def resolve_requested_destination(
 
     ):
 
+        _aj_trace('account_service.py:323 resolve_requested_destination Assign', locals())
         route["destination"] = "settings"
 
+        _aj_trace('account_service.py:325 resolve_requested_destination Assign', locals())
         route["section"] = "subscription"
 
+        _aj_trace('account_service.py:327 resolve_requested_destination Assign', locals())
         route["action"] = "view_subscription"
 
 
     # ── Preserve Navigation Context ───────────────
 
+    _aj_trace('account_service.py:332 resolve_requested_destination Return', locals())
     return {
 
         **route,
@@ -380,8 +404,10 @@ def determine_account_destination(
 
     # ── Outstanding Checkout Verification ─────────
 
+    _aj_trace('account_service.py:383 determine_account_destination If', locals())
     if checkout_pending:
 
+        _aj_trace('account_service.py:385 determine_account_destination Return', locals())
         return {
 
             "destination": "checkout",
@@ -395,6 +421,7 @@ def determine_account_destination(
 
     # ── Determine Existing Subscription Status ─────
 
+    _aj_trace('account_service.py:398 determine_account_destination Assign', locals())
     subscription_status = (
 
         subscription["status"]
@@ -406,6 +433,7 @@ def determine_account_destination(
     )
 
 
+    _aj_trace('account_service.py:409 determine_account_destination Assign', locals())
     has_current_subscription = (
 
         subscription is not None
@@ -418,13 +446,16 @@ def determine_account_destination(
 
     # ── Handle Existing Subscription ───────────────
 
+    _aj_trace('account_service.py:421 determine_account_destination If', locals())
     if has_current_subscription:
 
 
         # ── Outstanding Subscription Payment ──────
 
+        _aj_trace('account_service.py:426 determine_account_destination If', locals())
         if subscription_status in PAYMENT_RECOVERY_STATUSES:
 
+            _aj_trace('account_service.py:428 determine_account_destination Return', locals())
             return {
 
                 "destination": "settings",
@@ -440,8 +471,10 @@ def determine_account_destination(
 
         # ── Subscription Payment Not Completed ─────
 
+        _aj_trace('account_service.py:443 determine_account_destination If', locals())
         if subscription_status == "incomplete":
 
+            _aj_trace('account_service.py:445 determine_account_destination Return', locals())
             return {
 
                 "destination": "checkout",
@@ -455,8 +488,10 @@ def determine_account_destination(
 
         # ── Financial Access Restricted ─────────────
 
+        _aj_trace('account_service.py:458 determine_account_destination If', locals())
         if not financially_eligible:
 
+            _aj_trace('account_service.py:460 determine_account_destination Return', locals())
             return {
 
                 "destination": "settings",
@@ -472,8 +507,10 @@ def determine_account_destination(
 
         # ── Complete Remaining Signup ──────────────
 
+        _aj_trace('account_service.py:475 determine_account_destination If', locals())
         if not signup_complete:
 
+            _aj_trace('account_service.py:477 determine_account_destination Return', locals())
             return {
 
                 "destination": "signup",
@@ -487,15 +524,19 @@ def determine_account_destination(
 
         # ── Existing Customer Selected A Plan ──────
 
+        _aj_trace('account_service.py:490 determine_account_destination If', locals())
         if selected_plan_id is not None:
 
+            _aj_trace('account_service.py:492 determine_account_destination Assign', locals())
             current_plan_id = UUID(
                 str(subscription["plan_id"])
             )
 
 
+            _aj_trace('account_service.py:497 determine_account_destination If', locals())
             if current_plan_id == selected_plan_id:
 
+                _aj_trace('account_service.py:499 determine_account_destination Return', locals())
                 return {
 
                     "destination": "settings",
@@ -509,6 +550,7 @@ def determine_account_destination(
                 }
 
 
+            _aj_trace('account_service.py:512 determine_account_destination Return', locals())
             return {
 
                 "destination": "settings",
@@ -524,6 +566,7 @@ def determine_account_destination(
 
         # ── Registered And Financially Eligible ────
 
+        _aj_trace('account_service.py:527 determine_account_destination Return', locals())
         return {
 
             "destination": "apply",
@@ -537,8 +580,10 @@ def determine_account_destination(
 
     # ── No Current Subscription ────────────────────
 
+    _aj_trace('account_service.py:540 determine_account_destination If', locals())
     if selected_plan_id is not None:
 
+        _aj_trace('account_service.py:542 determine_account_destination Return', locals())
         return {
 
             "destination": "checkout",
@@ -552,8 +597,10 @@ def determine_account_destination(
 
     # ── Resume Incomplete Registration ──────────────
 
+    _aj_trace('account_service.py:555 determine_account_destination If', locals())
     if not signup_complete:
 
+        _aj_trace('account_service.py:557 determine_account_destination Return', locals())
         return {
 
             "destination": "signup",
@@ -567,6 +614,7 @@ def determine_account_destination(
 
     # ── Registered User Without Subscription ────────
 
+    _aj_trace('account_service.py:570 determine_account_destination Return', locals())
     return {
 
         "destination": "apply",
@@ -594,16 +642,20 @@ def get_account_routing_state(
 
     # ── Validate Subscription Environment ──────────
 
+    _aj_trace('account_service.py:597 get_account_routing_state If', locals())
     if STRIPE_MODE == "test":
 
+        _aj_trace('account_service.py:599 get_account_routing_state Assign', locals())
         schema = "sandbox"
 
     elif STRIPE_MODE == "live":
 
+        _aj_trace('account_service.py:603 get_account_routing_state Assign', locals())
         schema = "public"
 
     else:
 
+        _aj_trace('account_service.py:607 get_account_routing_state Raise', locals())
         raise RuntimeError(
             "Invalid subscription environment."
         )
@@ -611,6 +663,7 @@ def get_account_routing_state(
 
     # ── Retrieve And Lock Authenticated User ───────
 
+    _aj_trace('account_service.py:614 get_account_routing_state Assign', locals())
     user = db.execute(
         text("""
 
@@ -633,8 +686,10 @@ def get_account_routing_state(
     ).mappings().one_or_none()
 
 
+    _aj_trace('account_service.py:636 get_account_routing_state If', locals())
     if user is None:
 
+        _aj_trace('account_service.py:638 get_account_routing_state Raise', locals())
         raise HTTPException(
 
             status_code=404,
@@ -646,8 +701,10 @@ def get_account_routing_state(
 
     # ── Validate Selected Subscription Plan ────────
 
+    _aj_trace('account_service.py:649 get_account_routing_state If', locals())
     if selected_plan_id is not None:
 
+        _aj_trace('account_service.py:651 get_account_routing_state Assign', locals())
         selected_plan = db.execute(
             text("""
 
@@ -666,8 +723,10 @@ def get_account_routing_state(
         ).scalar_one_or_none()
 
 
+        _aj_trace('account_service.py:669 get_account_routing_state If', locals())
         if selected_plan is None:
 
+            _aj_trace('account_service.py:671 get_account_routing_state Raise', locals())
             raise HTTPException(
 
                 status_code=404,
@@ -679,6 +738,7 @@ def get_account_routing_state(
 
     # ── Retrieve Current Subscription ──────────────
 
+    _aj_trace('account_service.py:682 get_account_routing_state Assign', locals())
     subscription = db.execute(
         text(f"""
 
@@ -733,13 +793,16 @@ def get_account_routing_state(
     ).mappings().one_or_none()
 
 
+    _aj_trace('account_service.py:736 get_account_routing_state If', locals())
     if subscription is not None:
 
+        _aj_trace('account_service.py:738 get_account_routing_state Assign', locals())
         subscription = dict(subscription)
 
 
     # ── Retrieve Current Database Time ─────────────
 
+    _aj_trace('account_service.py:743 get_account_routing_state Assign', locals())
     current_time = db.execute(
         text("SELECT clock_timestamp()")
     ).scalar_one()
@@ -747,20 +810,25 @@ def get_account_routing_state(
 
     # ── Initialize Financial Eligibility ───────────
 
+    _aj_trace('account_service.py:750 get_account_routing_state Assign', locals())
     financially_eligible = False
 
+    _aj_trace('account_service.py:752 get_account_routing_state Assign', locals())
     checkout_pending = False
 
 
     # ── Verify Existing Subscription ───────────────
 
+    _aj_trace('account_service.py:757 get_account_routing_state If', locals())
     if subscription is not None:
 
+        _aj_trace('account_service.py:759 get_account_routing_state Assign', locals())
         subscription_id = subscription[
             "subscription_id"
         ]
 
 
+        _aj_trace('account_service.py:764 get_account_routing_state If', locals())
         if is_subscription_eligible(
 
             subscription=subscription,
@@ -769,8 +837,10 @@ def get_account_routing_state(
 
         ):
 
+            _aj_trace('account_service.py:772 get_account_routing_state If', locals())
             if STRIPE_MODE == "test":
 
+                _aj_trace('account_service.py:774 get_account_routing_state Assign', locals())
                 financially_eligible = (
 
                     has_sandbox_financial_coverage(
@@ -797,6 +867,7 @@ def get_account_routing_state(
 
             else:
 
+                _aj_trace('account_service.py:800 get_account_routing_state Assign', locals())
                 financially_eligible = (
 
                     has_production_financial_coverage(
@@ -825,8 +896,10 @@ def get_account_routing_state(
 
     else:
 
+        _aj_trace('account_service.py:828 get_account_routing_state Try', locals())
         try:
 
+            _aj_trace('account_service.py:830 get_account_routing_state Expr', locals())
             check_completed_checkout(
 
                 db=db,
@@ -838,19 +911,23 @@ def get_account_routing_state(
 
         except HTTPException as exc:
 
+            _aj_trace('account_service.py:841 get_account_routing_state If', locals())
             if exc.status_code != 409:
 
+                _aj_trace('account_service.py:843 get_account_routing_state Raise', locals())
                 raise
 
 
             # A checkout conflict must not result
             # in creating another subscription.
 
+            _aj_trace('account_service.py:849 get_account_routing_state Assign', locals())
             checkout_pending = True
 
 
     # ── Return Authoritative Account State ─────────
 
+    _aj_trace('account_service.py:854 get_account_routing_state Return', locals())
     return {
 
         "authenticated": True,
@@ -892,6 +969,7 @@ def resolve_account_route(
 
     # ── Retrieve Authoritative Account State ───────
 
+    _aj_trace('account_service.py:895 resolve_account_route Assign get_account_routing_state', locals())
     state = get_account_routing_state(
 
         db=db,
@@ -905,6 +983,7 @@ def resolve_account_route(
 
     # ── Determine Correct Destination ──────────────
 
+    _aj_trace('account_service.py:908 resolve_account_route Assign determine_account_destination', locals())
     route = determine_account_destination(
 
         signup_complete=state["signup_complete"],
@@ -924,6 +1003,7 @@ def resolve_account_route(
 
     # ── Protect Incomplete Registration ────────────
 
+    _aj_trace('account_service.py:927 resolve_account_route If', locals())
     if (
 
         not state["signup_complete"]
@@ -932,6 +1012,7 @@ def resolve_account_route(
 
     ):
 
+        _aj_trace('account_service.py:935 resolve_account_route Assign', locals())
         route = {
 
             **route,
@@ -945,11 +1026,13 @@ def resolve_account_route(
         }
 
 
+    _aj_trace('account_service.py:948 resolve_account_route Assign', locals())
     subscription = state["subscription"]
 
 
     # ── Return Public Routing Information ───────────
 
+    _aj_trace('account_service.py:953 resolve_account_route Return', locals())
     return {
 
         "authenticated": True,
@@ -1025,6 +1108,7 @@ def bind_routing_to_oauth_state(
 
 ):
 
+    _aj_trace('account_service.py:1028 bind_routing_to_oauth_state Assign request_cookie=ROUTING_COOKIE_NAME', locals())
     routing_token = request.cookies.get(
         ROUTING_COOKIE_NAME
     )
@@ -1032,13 +1116,16 @@ def bind_routing_to_oauth_state(
 
     # Allow existing direct Google login during migration.
 
+    _aj_trace('account_service.py:1035 bind_routing_to_oauth_state If', locals())
     if not routing_token:
 
+        _aj_trace('account_service.py:1037 bind_routing_to_oauth_state Return', locals())
         return False
 
 
     # ── Bind Pending Routing Request ──────────────
 
+    _aj_trace('account_service.py:1042 bind_routing_to_oauth_state Assign', locals())
     result = db.execute(
         text("""
 
@@ -1069,8 +1156,10 @@ def bind_routing_to_oauth_state(
     ).scalar_one_or_none()
 
 
+    _aj_trace('account_service.py:1072 bind_routing_to_oauth_state If', locals())
     if result is None:
 
+        _aj_trace('account_service.py:1074 bind_routing_to_oauth_state Raise', locals())
         raise HTTPException(
 
             status_code=401,
@@ -1080,6 +1169,7 @@ def bind_routing_to_oauth_state(
         )
 
 
+    _aj_trace('account_service.py:1083 bind_routing_to_oauth_state Return', locals())
     return True
 
 
@@ -1101,6 +1191,7 @@ def authenticate_routing_request(
 
     # ── Retrieve Routing Request By OAuth State ────
 
+    _aj_trace('account_service.py:1104 authenticate_routing_request Assign', locals())
     routing = db.execute(
         text("""
 
@@ -1132,11 +1223,14 @@ def authenticate_routing_request(
 
     # Existing direct Google login without routing.
 
+    _aj_trace('account_service.py:1135 authenticate_routing_request If', locals())
     if routing is None:
 
+        _aj_trace('account_service.py:1137 authenticate_routing_request Return', locals())
         return False
 
 
+    _aj_trace('account_service.py:1140 authenticate_routing_request Assign request_cookie=ROUTING_COOKIE_NAME', locals())
     routing_token = request.cookies.get(
         ROUTING_COOKIE_NAME
     )
@@ -1144,6 +1238,7 @@ def authenticate_routing_request(
 
     # ── Verify Original Browser ──────────────────
 
+    _aj_trace('account_service.py:1147 authenticate_routing_request If', locals())
     if (
 
         not routing_token
@@ -1158,6 +1253,7 @@ def authenticate_routing_request(
 
     ):
 
+        _aj_trace('account_service.py:1161 authenticate_routing_request Raise', locals())
         raise HTTPException(
 
             status_code=401,
@@ -1167,6 +1263,7 @@ def authenticate_routing_request(
         )
 
 
+    _aj_trace('account_service.py:1170 authenticate_routing_request Assign', locals())
     current_time = db.execute(
         text("SELECT clock_timestamp()")
     ).scalar_one()
@@ -1174,6 +1271,7 @@ def authenticate_routing_request(
 
     # ── Reject Expired Or Replayed Requests ───────
 
+    _aj_trace('account_service.py:1177 authenticate_routing_request If', locals())
     if (
 
         routing["status"] != "pending"
@@ -1182,6 +1280,7 @@ def authenticate_routing_request(
 
     ):
 
+        _aj_trace('account_service.py:1185 authenticate_routing_request Raise', locals())
         raise HTTPException(
 
             status_code=401,
@@ -1193,6 +1292,7 @@ def authenticate_routing_request(
 
     # ── Associate Verified Google User ───────────
 
+    _aj_trace('account_service.py:1196 authenticate_routing_request Assign', locals())
     result = db.execute(
         text("""
 
@@ -1221,13 +1321,16 @@ def authenticate_routing_request(
     )
 
 
+    _aj_trace('account_service.py:1224 authenticate_routing_request If', locals())
     if result.rowcount != 1:
 
+        _aj_trace('account_service.py:1226 authenticate_routing_request Raise', locals())
         raise RuntimeError(
             "Unable to authenticate routing request."
         )
 
 
+    _aj_trace('account_service.py:1231 authenticate_routing_request Return', locals())
     return True
 
 # ============================================================
@@ -1244,13 +1347,16 @@ def resume_account_routing_request(
 
 ):
 
+    _aj_trace('account_service.py:1247 resume_account_routing_request Assign request_cookie=ROUTING_COOKIE_NAME', locals())
     routing_token = request.cookies.get(
         ROUTING_COOKIE_NAME
     )
 
 
+    _aj_trace('account_service.py:1252 resume_account_routing_request If', locals())
     if not routing_token:
 
+        _aj_trace('account_service.py:1254 resume_account_routing_request Raise', locals())
         raise HTTPException(
 
             status_code=401,
@@ -1262,6 +1368,7 @@ def resume_account_routing_request(
 
     # ── Retrieve And Lock Routing Request ──────────
 
+    _aj_trace('account_service.py:1265 resume_account_routing_request Assign', locals())
     routing = db.execute(
         text("""
 
@@ -1297,6 +1404,7 @@ def resume_account_routing_request(
     ).mappings().one_or_none()
 
 
+    _aj_trace('account_service.py:1300 resume_account_routing_request Assign', locals())
     current_time = db.execute(
         text("SELECT clock_timestamp()")
     ).scalar_one()
@@ -1304,6 +1412,7 @@ def resume_account_routing_request(
 
     # ── Independently Verify Routing Ownership ─────
 
+    _aj_trace('account_service.py:1307 resume_account_routing_request If', locals())
     if (
 
         routing is None
@@ -1316,6 +1425,7 @@ def resume_account_routing_request(
 
     ):
 
+        _aj_trace('account_service.py:1319 resume_account_routing_request Raise', locals())
         raise HTTPException(
 
             status_code=401,
@@ -1327,6 +1437,7 @@ def resume_account_routing_request(
 
     # ── Recover Original Navigation Context ────────
 
+    _aj_trace('account_service.py:1330 resume_account_routing_request Assign', locals())
     payload = AccountRouteRequest(
 
         current_destination=
@@ -1343,6 +1454,7 @@ def resume_account_routing_request(
 
     # ── Independently Resolve Current Account ──────
 
+    _aj_trace('account_service.py:1346 resume_account_routing_request Assign resolve_requested_destination', locals())
     route = resolve_requested_destination(
 
         db=db,
@@ -1356,6 +1468,7 @@ def resume_account_routing_request(
 
     # ── Consume Routing Request Exactly Once ───────
 
+    _aj_trace('account_service.py:1359 resume_account_routing_request Assign', locals())
     result = db.execute(
         text("""
 
@@ -1382,8 +1495,10 @@ def resume_account_routing_request(
     )
 
 
+    _aj_trace('account_service.py:1385 resume_account_routing_request If', locals())
     if result.rowcount != 1:
 
+        _aj_trace('account_service.py:1387 resume_account_routing_request Raise', locals())
         raise HTTPException(
 
             status_code=410,
@@ -1393,6 +1508,7 @@ def resume_account_routing_request(
         )
 
 
+    _aj_trace('account_service.py:1396 resume_account_routing_request Return', locals())
     return route
 
 
@@ -1404,16 +1520,20 @@ def build_account_destination_url(
     route: dict
 ) -> str:
 
+    _aj_trace('account_service.py:1407 build_account_destination_url ImportFrom', locals())
     from auth import FRONTEND_URL
 
 
     # ── Validate Frontend Configuration ──────────
 
+    _aj_trace('account_service.py:1412 build_account_destination_url Assign', locals())
     frontend_url = (FRONTEND_URL or "").rstrip("/")
 
+    _aj_trace('account_service.py:1414 build_account_destination_url Assign', locals())
     parsed_url = urlsplit(frontend_url)
 
 
+    _aj_trace('account_service.py:1417 build_account_destination_url If', locals())
     if (
 
         parsed_url.scheme != "https"
@@ -1432,6 +1552,7 @@ def build_account_destination_url(
 
     ):
 
+        _aj_trace('account_service.py:1435 build_account_destination_url Raise', locals())
         raise RuntimeError(
             "Invalid frontend URL configuration."
         )
@@ -1439,6 +1560,7 @@ def build_account_destination_url(
 
     # ── Approved Frontend Destinations ───────────
 
+    _aj_trace('account_service.py:1442 build_account_destination_url Assign', locals())
     approved_destinations = {
 
         "apply": "/apply.html",
@@ -1452,11 +1574,14 @@ def build_account_destination_url(
     }
 
 
+    _aj_trace('account_service.py:1455 build_account_destination_url Assign', locals())
     destination = route["resolved_destination"]
 
 
+    _aj_trace('account_service.py:1458 build_account_destination_url If', locals())
     if destination not in approved_destinations:
 
+        _aj_trace('account_service.py:1460 build_account_destination_url Raise', locals())
         raise RuntimeError(
             "Invalid resolved account destination."
         )
@@ -1464,6 +1589,7 @@ def build_account_destination_url(
 
     # ── Approved Navigation Actions ──────────────
 
+    _aj_trace('account_service.py:1467 build_account_destination_url Assign', locals())
     approved_actions = {
 
         "open_dashboard",
@@ -1491,11 +1617,14 @@ def build_account_destination_url(
     }
 
 
+    _aj_trace('account_service.py:1494 build_account_destination_url Assign', locals())
     action = route.get("action")
 
 
+    _aj_trace('account_service.py:1497 build_account_destination_url If', locals())
     if action not in approved_actions:
 
+        _aj_trace('account_service.py:1499 build_account_destination_url Raise', locals())
         raise RuntimeError(
             "Invalid account routing action."
         )
@@ -1503,49 +1632,62 @@ def build_account_destination_url(
 
     # ── Build Non-Sensitive Navigation Context ────
 
+    _aj_trace('account_service.py:1506 build_account_destination_url Assign', locals())
     parameters = {}
 
 
+    _aj_trace('account_service.py:1509 build_account_destination_url If', locals())
     if destination in ("checkout", "settings"):
 
+        _aj_trace('account_service.py:1511 build_account_destination_url Assign', locals())
         parameters["action"] = action
 
 
+        _aj_trace('account_service.py:1514 build_account_destination_url Assign', locals())
         selected_plan_id = route.get(
             "selected_plan_id"
         )
 
 
+        _aj_trace('account_service.py:1519 build_account_destination_url If', locals())
         if selected_plan_id is not None:
 
+            _aj_trace('account_service.py:1521 build_account_destination_url Assign', locals())
             parameters["plan_id"] = str(
                 UUID(str(selected_plan_id))
             )
 
 
+    _aj_trace('account_service.py:1526 build_account_destination_url If', locals())
     if destination == "settings":
 
+        _aj_trace('account_service.py:1528 build_account_destination_url Assign', locals())
         section = route.get("section")
 
 
+        _aj_trace('account_service.py:1531 build_account_destination_url If', locals())
         if section not in (
             None,
             "subscription",
             "billing"
         ):
 
+            _aj_trace('account_service.py:1537 build_account_destination_url Raise', locals())
             raise RuntimeError(
                 "Invalid settings section."
             )
 
 
+        _aj_trace('account_service.py:1542 build_account_destination_url If', locals())
         if section is not None:
 
+            _aj_trace('account_service.py:1544 build_account_destination_url Assign', locals())
             parameters["section"] = section
 
 
     # ── Construct Approved Destination URL ───────
 
+    _aj_trace('account_service.py:1549 build_account_destination_url Assign', locals())
     destination_url = (
 
         frontend_url
@@ -1555,23 +1697,147 @@ def build_account_destination_url(
     )
 
 
+    _aj_trace('account_service.py:1558 build_account_destination_url If', locals())
     if parameters:
 
+        _aj_trace('account_service.py:1560 build_account_destination_url AugAssign', locals())
         destination_url += (
             "?" + urlencode(parameters)
         )
 
     # ── Scroll To Approved Settings Section ─────────
 
+    _aj_trace('account_service.py:1566 build_account_destination_url If', locals())
     if destination == "settings":
 
+        _aj_trace('account_service.py:1568 build_account_destination_url If', locals())
         if route.get("section") == "subscription":
 
+            _aj_trace('account_service.py:1570 build_account_destination_url AugAssign', locals())
             destination_url += "#subscription"
 
         elif route.get("section") == "billing":
 
+            _aj_trace('account_service.py:1574 build_account_destination_url AugAssign', locals())
             destination_url += "#billing"
 
 
+    _aj_trace('account_service.py:1577 build_account_destination_url Return', locals())
     return destination_url
+
+
+
+# APPLYJO_AUTH_TRACE_BEGIN
+
+def _aj_trace(label, scope):
+    try:
+        import sys
+        from urllib.parse import urlsplit
+
+        parts = [label]
+
+        known_cookies = (
+            "__Host-applyjo_routing",
+            "applyjo_google_state",
+            "applyjo_access_token",
+            "applyjo_refresh_token",
+            "applyjo_signup_token",
+        )
+
+        request = scope.get("request")
+
+        if request is not None:
+            parts.append(
+                "host=" + str(request.url.hostname)
+            )
+
+            parts.append(
+                "cookies=" + repr({
+                    name: name in request.cookies
+                    for name in known_cookies
+                })
+            )
+
+        response = scope.get("response")
+
+        if response is not None and hasattr(response, "headers"):
+            parts.append(
+                "response_status=" + str(response.status_code)
+            )
+
+            issued = []
+
+            for raw in response.headers.getlist("set-cookie"):
+                name = raw.split("=", 1)[0].strip()
+
+                if name in known_cookies:
+                    action = (
+                        ":delete"
+                        if "max-age=0" in raw.lower()
+                        else ":set"
+                    )
+
+                    issued.append(name + action)
+
+            parts.append(
+                "response_cookies=" + repr(issued)
+            )
+
+            location = response.headers.get("location")
+
+            if location:
+                parsed = urlsplit(location)
+
+                parts.append(
+                    "redirect="
+                    + str(parsed.hostname or "relative")
+                    + parsed.path
+                )
+
+        for name in (
+            "stored_state",
+            "routing_token",
+            "access_token",
+            "refresh_token",
+            "signup_token",
+            "google_access_token",
+            "user_id",
+            "code",
+            "state",
+        ):
+            if name in scope:
+                parts.append(
+                    name + "_present=" + str(bool(scope[name]))
+                )
+
+        for name in ("client_data", "information"):
+            if name in scope and hasattr(scope[name], "status_code"):
+                parts.append(
+                    name + "_status=" + str(scope[name].status_code)
+                )
+
+        if "routing_authenticated" in scope:
+            parts.append(
+                "routing_authenticated="
+                + str(bool(scope["routing_authenticated"]))
+            )
+
+        exc = sys.exc_info()[1]
+
+        if exc is not None:
+            parts.append("exception=" + type(exc).__name__)
+
+            if hasattr(exc, "status_code"):
+                parts.append(
+                    "exception_status=" + str(exc.status_code)
+                )
+
+        print(
+            "[AUTH_TRACE] " + " ".join(parts),
+            flush=True
+        )
+
+    except Exception:
+        pass
+
+# APPLYJO_AUTH_TRACE_END

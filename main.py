@@ -3136,15 +3136,18 @@ def route_account(
 
 ):
 
+    _aj_trace('main.py:3139 route_account Assign', locals())
     response.headers["Cache-Control"] = (
         "private, no-store"
     )
 
 
+    _aj_trace('main.py:3144 route_account Try', locals())
     try:
 
         # ── Validate Request Origin ─────────────────
 
+        _aj_trace('main.py:3148 route_account Expr validate_account_routing_origin', locals())
         validate_account_routing_origin(
             request=request
         )
@@ -3152,8 +3155,10 @@ def route_account(
 
         # ── Independently Validate Authentication ──
 
+        _aj_trace('main.py:3155 route_account Try', locals())
         try:
 
+            _aj_trace('main.py:3157 route_account Assign get_checkout_user_id', locals())
             user_id = get_checkout_user_id(
 
                 request=request,
@@ -3165,20 +3170,26 @@ def route_account(
 
         except HTTPException as exc:
 
+            _aj_trace('main.py:3168 route_account If', locals())
             if exc.status_code != 401:
 
+                _aj_trace('main.py:3170 route_account Raise', locals())
                 raise
 
 
+            _aj_trace('main.py:3173 route_account Expr db.rollback', locals())
             db.rollback()
 
+            _aj_trace('main.py:3175 route_account Assign', locals())
             user_id = None
 
 
         # ── Authenticated Account Routing ──────────
 
+        _aj_trace('main.py:3180 route_account If', locals())
         if user_id is not None:
 
+            _aj_trace('main.py:3182 route_account Assign resolve_requested_destination', locals())
             route = resolve_requested_destination(
 
                 db=db,
@@ -3190,14 +3201,17 @@ def route_account(
             )
 
 
+            _aj_trace('main.py:3193 route_account Expr db.commit', locals())
             db.commit()
 
 
+            _aj_trace('main.py:3196 route_account Expr clear_routing_cookie', locals())
             clear_routing_cookie(
                 response=response
             )
 
 
+            _aj_trace('main.py:3201 route_account Return', locals())
             return {
 
                 "success": True,
@@ -3209,6 +3223,7 @@ def route_account(
 
         # ── Unauthenticated Routing Request ─────────
 
+        _aj_trace('main.py:3212 route_account Assign create_account_routing_request', locals())
         routing_token = create_account_routing_request(
 
             db=db,
@@ -3218,9 +3233,11 @@ def route_account(
         )
 
 
+        _aj_trace('main.py:3221 route_account Expr db.commit', locals())
         db.commit()
 
 
+        _aj_trace('main.py:3224 route_account Expr set_routing_cookie', locals())
         set_routing_cookie(
 
             response=response,
@@ -3230,6 +3247,7 @@ def route_account(
         )
 
 
+        _aj_trace('main.py:3233 route_account Return', locals())
         return {
 
             "success": True,
@@ -3253,18 +3271,23 @@ def route_account(
 
     except HTTPException:
 
+        _aj_trace('main.py:3256 route_account Expr db.rollback', locals())
         db.rollback()
 
+        _aj_trace('main.py:3258 route_account Raise', locals())
         raise
 
 
     except Exception:
 
+        _aj_trace('main.py:3263 route_account Expr db.rollback', locals())
         db.rollback()
 
+        _aj_trace('main.py:3265 route_account Expr', locals())
         traceback.print_exc()
 
 
+        _aj_trace('main.py:3268 route_account Raise', locals())
         raise HTTPException(
 
             status_code=500,
@@ -3287,10 +3310,12 @@ def continue_account_route(
 
 ):
 
+    _aj_trace('main.py:3290 continue_account_route Try', locals())
     try:
 
         # ── Independently Validate Authentication ──
 
+        _aj_trace('main.py:3294 continue_account_route Assign get_checkout_user_id', locals())
         user_id = get_checkout_user_id(
 
             request=request,
@@ -3302,6 +3327,7 @@ def continue_account_route(
 
         # ── Resume Original Routing Request ────────
 
+        _aj_trace('main.py:3305 continue_account_route Assign resume_account_routing_request', locals())
         route = resume_account_routing_request(
 
             db=db,
@@ -3315,6 +3341,7 @@ def continue_account_route(
 
         # ── Build Approved Frontend Destination ────
 
+        _aj_trace('main.py:3318 continue_account_route Assign build_account_destination_url', locals())
         destination_url = (
             build_account_destination_url(
                 route=route
@@ -3324,6 +3351,7 @@ def continue_account_route(
 
         # ── Prepare Server-Side Redirect ───────────
 
+        _aj_trace('main.py:3327 continue_account_route Assign', locals())
         response = RedirectResponse(
 
             url=destination_url,
@@ -3335,6 +3363,7 @@ def continue_account_route(
 
         # ── Remove Consumed Routing Cookie ─────────
 
+        _aj_trace('main.py:3338 continue_account_route Expr clear_routing_cookie', locals())
         clear_routing_cookie(
             response=response
         )
@@ -3342,10 +3371,12 @@ def continue_account_route(
 
         # ── Prevent Caching And Referrer Leakage ───
 
+        _aj_trace('main.py:3345 continue_account_route Assign', locals())
         response.headers["Cache-Control"] = (
             "private, no-store"
         )
 
+        _aj_trace('main.py:3349 continue_account_route Assign', locals())
         response.headers["Referrer-Policy"] = (
             "no-referrer"
         )
@@ -3353,19 +3384,23 @@ def continue_account_route(
 
         # ── Commit Single-Use Routing Consumption ──
 
+        _aj_trace('main.py:3356 continue_account_route Expr db.commit', locals())
         db.commit()
 
 
+        _aj_trace('main.py:3359 continue_account_route Return', locals())
         return response
 
 
     except HTTPException as exc:
 
+        _aj_trace('main.py:3364 continue_account_route Expr db.rollback', locals())
         db.rollback()
 
 
         # ── Invalid Or Expired Continuation ─────────
 
+        _aj_trace('main.py:3369 continue_account_route If', locals())
         if exc.status_code not in (
             400,
             401,
@@ -3375,9 +3410,11 @@ def continue_account_route(
             410
         ):
 
+            _aj_trace('main.py:3378 continue_account_route Raise', locals())
             raise
 
 
+        _aj_trace('main.py:3381 continue_account_route Assign', locals())
         response = RedirectResponse(
 
             url=f"{FRONTEND_URL.rstrip('/')}/error.html",
@@ -3387,30 +3424,37 @@ def continue_account_route(
         )
 
 
+        _aj_trace('main.py:3390 continue_account_route Expr clear_routing_cookie', locals())
         clear_routing_cookie(
             response=response
         )
 
 
+        _aj_trace('main.py:3395 continue_account_route Assign', locals())
         response.headers["Cache-Control"] = (
             "private, no-store"
         )
 
+        _aj_trace('main.py:3399 continue_account_route Assign', locals())
         response.headers["Referrer-Policy"] = (
             "no-referrer"
         )
 
 
+        _aj_trace('main.py:3404 continue_account_route Return', locals())
         return response
 
 
     except Exception:
 
+        _aj_trace('main.py:3409 continue_account_route Expr db.rollback', locals())
         db.rollback()
 
+        _aj_trace('main.py:3411 continue_account_route Expr', locals())
         traceback.print_exc()
 
 
+        _aj_trace('main.py:3414 continue_account_route Assign', locals())
         response = RedirectResponse(
 
             url=f"{FRONTEND_URL.rstrip('/')}/error.html",
@@ -3420,20 +3464,24 @@ def continue_account_route(
         )
 
 
+        _aj_trace('main.py:3423 continue_account_route Expr clear_routing_cookie', locals())
         clear_routing_cookie(
             response=response
         )
 
 
+        _aj_trace('main.py:3428 continue_account_route Assign', locals())
         response.headers["Cache-Control"] = (
             "private, no-store"
         )
 
+        _aj_trace('main.py:3432 continue_account_route Assign', locals())
         response.headers["Referrer-Policy"] = (
             "no-referrer"
         )
 
 
+        _aj_trace('main.py:3437 continue_account_route Return', locals())
         return response
 
 # ============================================================
@@ -6360,3 +6408,120 @@ def subscription_change_checkout_information(
             detail="Unable to retrieve plan change checkout."
 
         )
+
+
+
+# APPLYJO_AUTH_TRACE_BEGIN
+
+def _aj_trace(label, scope):
+    try:
+        import sys
+        from urllib.parse import urlsplit
+
+        parts = [label]
+
+        known_cookies = (
+            "__Host-applyjo_routing",
+            "applyjo_google_state",
+            "applyjo_access_token",
+            "applyjo_refresh_token",
+            "applyjo_signup_token",
+        )
+
+        request = scope.get("request")
+
+        if request is not None:
+            parts.append(
+                "host=" + str(request.url.hostname)
+            )
+
+            parts.append(
+                "cookies=" + repr({
+                    name: name in request.cookies
+                    for name in known_cookies
+                })
+            )
+
+        response = scope.get("response")
+
+        if response is not None and hasattr(response, "headers"):
+            parts.append(
+                "response_status=" + str(response.status_code)
+            )
+
+            issued = []
+
+            for raw in response.headers.getlist("set-cookie"):
+                name = raw.split("=", 1)[0].strip()
+
+                if name in known_cookies:
+                    action = (
+                        ":delete"
+                        if "max-age=0" in raw.lower()
+                        else ":set"
+                    )
+
+                    issued.append(name + action)
+
+            parts.append(
+                "response_cookies=" + repr(issued)
+            )
+
+            location = response.headers.get("location")
+
+            if location:
+                parsed = urlsplit(location)
+
+                parts.append(
+                    "redirect="
+                    + str(parsed.hostname or "relative")
+                    + parsed.path
+                )
+
+        for name in (
+            "stored_state",
+            "routing_token",
+            "access_token",
+            "refresh_token",
+            "signup_token",
+            "google_access_token",
+            "user_id",
+            "code",
+            "state",
+        ):
+            if name in scope:
+                parts.append(
+                    name + "_present=" + str(bool(scope[name]))
+                )
+
+        for name in ("client_data", "information"):
+            if name in scope and hasattr(scope[name], "status_code"):
+                parts.append(
+                    name + "_status=" + str(scope[name].status_code)
+                )
+
+        if "routing_authenticated" in scope:
+            parts.append(
+                "routing_authenticated="
+                + str(bool(scope["routing_authenticated"]))
+            )
+
+        exc = sys.exc_info()[1]
+
+        if exc is not None:
+            parts.append("exception=" + type(exc).__name__)
+
+            if hasattr(exc, "status_code"):
+                parts.append(
+                    "exception_status=" + str(exc.status_code)
+                )
+
+        print(
+            "[AUTH_TRACE] " + " ".join(parts),
+            flush=True
+        )
+
+    except Exception:
+        pass
+
+# APPLYJO_AUTH_TRACE_END
