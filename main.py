@@ -6411,16 +6411,22 @@ def subscription_change_checkout_information(
 
 
 
+
 # APPLYJO_AUTH_TRACE_BEGIN
 
 def _aj_trace(label, scope):
     try:
         import sys
         from urllib.parse import urlsplit
+        from http.cookies import SimpleCookie
 
-        parts = [label]
+        print("\n" + "=" * 75, flush=True)
+        print("[AUTH_TRACE]", label, flush=True)
 
-        known_cookies = (
+        request = scope.get("request")
+        response = scope.get("response")
+
+        expected_cookies = (
             "__Host-applyjo_routing",
             "applyjo_google_state",
             "applyjo_access_token",
@@ -6428,55 +6434,166 @@ def _aj_trace(label, scope):
             "applyjo_signup_token",
         )
 
-        request = scope.get("request")
+        # ==============================================
+        # INCOMING REQUEST COOKIES
+        # ==============================================
+
+        print("[REQUEST COOKIES]", flush=True)
 
         if request is not None:
-            parts.append(
-                "host=" + str(request.url.hostname)
+
+            print(
+                "Hostname:", request.url.hostname,
+                flush=True
             )
 
-            parts.append(
-                "cookies=" + repr({
-                    name: name in request.cookies
-                    for name in known_cookies
-                })
+            print(
+                "Path:", request.url.path,
+                flush=True
             )
 
-        response = scope.get("response")
+            print(
+                "Forwarded hostname:",
+                request.headers.get("x-forwarded-host"),
+                flush=True
+            )
+
+            print(
+                "Cookie header present:",
+                bool(request.headers.get("cookie")),
+                flush=True
+            )
+
+            print(
+                "Received cookie names:",
+                list(request.cookies.keys()),
+                flush=True
+            )
+
+            for name in expected_cookies:
+                print(
+                    f"  {name}: "
+                    f"{'PRESENT' if name in request.cookies else 'MISSING'}",
+                    flush=True
+                )
+
+        else:
+            print(
+                "No request object in this function.",
+                flush=True
+            )
+
+        # ==============================================
+        # OUTGOING RESPONSE COOKIES
+        # ==============================================
+
+        print("[RESPONSE COOKIES]", flush=True)
 
         if response is not None and hasattr(response, "headers"):
-            parts.append(
-                "response_status=" + str(response.status_code)
+
+            print(
+                "Response status:", response.status_code,
+                flush=True
             )
 
-            issued = []
+            cookie_headers = response.headers.getlist(
+                "set-cookie"
+            )
 
-            for raw in response.headers.getlist("set-cookie"):
-                name = raw.split("=", 1)[0].strip()
+            print(
+                "Total Set-Cookie headers:",
+                len(cookie_headers),
+                flush=True
+            )
 
-                if name in known_cookies:
-                    action = (
-                        ":delete"
-                        if "max-age=0" in raw.lower()
-                        else ":set"
+            issued_names = []
+
+            for header in cookie_headers:
+
+                parsed = SimpleCookie()
+                parsed.load(header)
+
+                for name, cookie in parsed.items():
+
+                    issued_names.append(name)
+
+                    print(f"  Cookie: {name}", flush=True)
+
+                    print(
+                        "    Value present:",
+                        bool(cookie.value),
+                        flush=True
                     )
 
-                    issued.append(name + action)
+                    print(
+                        "    Domain:",
+                        cookie["domain"] or "HOST-ONLY",
+                        flush=True
+                    )
 
-            parts.append(
-                "response_cookies=" + repr(issued)
+                    print(
+                        "    Path:", cookie["path"],
+                        flush=True
+                    )
+
+                    print(
+                        "    Max-Age:", cookie["max-age"],
+                        flush=True
+                    )
+
+                    print(
+                        "    Expires:", cookie["expires"],
+                        flush=True
+                    )
+
+                    print(
+                        "    SameSite:", cookie["samesite"],
+                        flush=True
+                    )
+
+                    print(
+                        "    Secure:", bool(cookie["secure"]),
+                        flush=True
+                    )
+
+                    print(
+                        "    HttpOnly:", bool(cookie["httponly"]),
+                        flush=True
+                    )
+
+            print(
+                "Outgoing cookie names:", issued_names,
+                flush=True
             )
 
             location = response.headers.get("location")
 
             if location:
-                parsed = urlsplit(location)
+                parsed_url = urlsplit(location)
 
-                parts.append(
-                    "redirect="
-                    + str(parsed.hostname or "relative")
-                    + parsed.path
+                print(
+                    "Redirect hostname:",
+                    parsed_url.hostname,
+                    flush=True
                 )
+
+                print(
+                    "Redirect path:",
+                    parsed_url.path,
+                    flush=True
+                )
+
+        else:
+            print(
+                "No response object created yet.",
+                flush=True
+            )
+
+        # ==============================================
+        # AUTHENTICATION VARIABLES
+        # ==============================================
+
+        print("[AUTHENTICATION VARIABLES]", flush=True)
 
         for name in (
             "stored_state",
@@ -6489,39 +6606,55 @@ def _aj_trace(label, scope):
             "code",
             "state",
         ):
+
             if name in scope:
-                parts.append(
-                    name + "_present=" + str(bool(scope[name]))
+                print(
+                    f"  {name}_present: {bool(scope[name])}",
+                    flush=True
                 )
 
         for name in ("client_data", "information"):
-            if name in scope and hasattr(scope[name], "status_code"):
-                parts.append(
-                    name + "_status=" + str(scope[name].status_code)
+
+            if name in scope and hasattr(
+                scope[name], "status_code"
+            ):
+                print(
+                    f"  {name}_status: "
+                    f"{scope[name].status_code}",
+                    flush=True
                 )
 
         if "routing_authenticated" in scope:
-            parts.append(
-                "routing_authenticated="
-                + str(bool(scope["routing_authenticated"]))
+            print(
+                "Routing authenticated:",
+                bool(scope["routing_authenticated"]),
+                flush=True
             )
 
         exc = sys.exc_info()[1]
 
         if exc is not None:
-            parts.append("exception=" + type(exc).__name__)
+            print(
+                "Exception type:",
+                type(exc).__name__,
+                flush=True
+            )
 
             if hasattr(exc, "status_code"):
-                parts.append(
-                    "exception_status=" + str(exc.status_code)
+                print(
+                    "Exception status:",
+                    exc.status_code,
+                    flush=True
                 )
 
+        print("=" * 75, flush=True)
+
+    except Exception as exc:
         print(
-            "[AUTH_TRACE] " + " ".join(parts),
+            "[AUTH_TRACE_FAILURE]",
+            type(exc).__name__,
             flush=True
         )
 
-    except Exception:
-        pass
-
 # APPLYJO_AUTH_TRACE_END
+
