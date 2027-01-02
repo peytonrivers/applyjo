@@ -91,7 +91,7 @@ async function apiFetch(url, options = {}) {
    SIGN UP BUTTONS
    ============================================================ */
 
-const googleAuthUrl = `${API_URL}/auth/google`;
+const googleAuthUrl = "https://api.applyjo.com/auth/google";
 
 const headerSignUpBtn = document.getElementById("headerSignUpBtn");
 
