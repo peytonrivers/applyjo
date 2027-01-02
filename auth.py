@@ -897,7 +897,7 @@ def login_page(
 
             max_age=GOOGLE_STATE_EXPIRE_MINUTES * 60,
 
-            path="/api/auth/google/callback"
+            path="/auth/google/callback"
 
         )
 
@@ -1016,7 +1016,7 @@ async def retrieve_information(
 
             key=GOOGLE_STATE_COOKIE_NAME,
 
-            path="/api/auth/google/callback",
+            path="/auth/google/callback",
 
             httponly=True,
 
@@ -1439,7 +1439,7 @@ async def retrieve_information(
         _aj_trace('auth.py:1260 retrieve_information Expr', locals())
         response.delete_cookie(
             key=GOOGLE_STATE_COOKIE_NAME,
-            path="/api/auth/google/callback",
+            path="/auth/google/callback",
             httponly=True,
             secure=True,
             samesite="lax"
