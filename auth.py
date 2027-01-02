@@ -922,7 +922,19 @@ def initialize_handoff(request: Request, payload: dict | None = None,
     except HTTPException:
         db.rollback()
         raise
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
+        original = getattr(exc, "orig", exc)
+        print(
+            "[AUTH_DATABASE_ERROR]",
+            "Type:", type(original).__name__,
+            "SQLSTATE:", getattr(original, "pgcode", None),
+            "Message:", getattr(
+                getattr(original, "diag", None),
+                "message_primary",
+                "Unavailable"
+            ),
+            flush=True
+        )
         db.rollback()
         return _handoff_headers(JSONResponse({"detail": "Authentication unavailable"}, status_code=503))
 
@@ -946,7 +958,19 @@ def prepare_google_handoff(request: Request, data: dict,
     except (JWTError, ValueError, TypeError, AttributeError, HTTPException):
         db.rollback()
         return _handoff_error()
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
+        original = getattr(exc, "orig", exc)
+        print(
+            "[AUTH_DATABASE_ERROR]",
+            "Type:", type(original).__name__,
+            "SQLSTATE:", getattr(original, "pgcode", None),
+            "Message:", getattr(
+                getattr(original, "diag", None),
+                "message_primary",
+                "Unavailable"
+            ),
+            flush=True
+        )
         db.rollback()
         return _handoff_headers(JSONResponse({"detail": "Authentication unavailable"}, status_code=503))
 
