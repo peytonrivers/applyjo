@@ -267,8 +267,7 @@ def create_account_routing_request(
 
                 :selected_plan_id,
 
-                clock_timestamp()
-                    + INTERVAL '15 minutes'
+                now() + INTERVAL '15 minutes'
 
             )
 
