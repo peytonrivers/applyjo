@@ -981,15 +981,57 @@ def _handoff_form(token, frontend):
     if frontend not in HANDOFF_FRONTEND_ORIGINS:
         raise ValueError("Invalid frontend origin")
     action = frontend + "/api/auth/handoff"
-    response = HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8">
-<meta name="referrer" content="origin"><title>Signing in to ApplyJo</title></head>
-<body><form id="handoff" method="post" action="{action}">
+    response = HTMLResponse(f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="origin">
+<title>Signing in to ApplyJo</title>
+<style nonce="{nonce}">
+* {{ box-sizing: border-box; }}
+body {{ margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #f1f8ff; color: #101828; font-family: Arial, sans-serif; }}
+main {{ width: min(100%, 440px); padding: 32px 24px; text-align: center; }}
+.brand {{ display: flex; align-items: center; justify-content: center;
+    gap: 8px; font-size: 30px; font-weight: 800; letter-spacing: -1px; }}
+.brand span {{ color: #1685e5; }}
+.spinner {{ width: 44px; height: 44px; margin: 40px auto 24px;
+    border: 4px solid #d5e5f5; border-top-color: #1685e5;
+    border-radius: 50%; animation: spin .8s linear infinite; }}
+@keyframes spin {{ to {{ transform: rotate(360deg); }} }}
+@media (prefers-reduced-motion: reduce) {{ .spinner {{ animation: none; }} }}
+h1 {{ font-size: 26px; margin: 0 0 12px; letter-spacing: -.5px; }}
+p {{ color: #667085; font-size: 15px; line-height: 1.6; margin: 0; }}
+.secure {{ margin-top: 24px; color: #667085; font-size: 13px;
+    display: flex; justify-content: center; align-items: center; gap: 6px; }}
+button {{ margin-top: 24px; padding: 12px 22px; border: 0; border-radius: 24px;
+    background: #1685e5; color: white; font: inherit; font-weight: 600; cursor: pointer; }}
+[hidden] {{ display: none !important; }}
+</style></head><body>
+<main>
+<div class="brand"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+<defs><linearGradient id="logo" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0%" stop-color="#00bceb"/><stop offset="100%" stop-color="#0055dd"/>
+</linearGradient></defs>
+<path d="M4 35 L20 4 L36 35 L20 24 Z" stroke="url(#logo)" stroke-width="4.5" fill="none" stroke-linejoin="round"/>
+</svg><div>Apply<span>Jo</span></div></div>
+<div class="spinner" aria-hidden="true"></div>
+<h1>Signing you in...</h1>
+<p role="status">Securely connecting to your ApplyJo account.</p>
+<div class="secure"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Secure authentication</div>
+<form id="handoff" method="post" action="{action}">
 <input type="hidden" name="transition_code" value="{html_escape(token, quote=True)}">
-<button type="submit">Continue to ApplyJo</button></form>
-<script nonce="{nonce}">document.getElementById('handoff').submit();</script></body></html>""")
+<button id="continue-button" type="submit">Continue to ApplyJo</button>
+</form></main>
+<script nonce="{nonce}">
+const button = document.getElementById('continue-button');
+button.hidden = true;
+try {{ document.getElementById('handoff').submit(); }}
+catch (error) {{ button.hidden = false; }}
+</script></body></html>""")
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
-        f"form-action {frontend}; script-src 'nonce-{nonce}'")
+        f"form-action {frontend}; script-src 'nonce-{nonce}'; "
+        f"style-src 'nonce-{nonce}'")
     # no-referrer on a cross-origin form POST can cause Origin: null.
     # Use origin-only policy here to preserve the explicit Origin check.
     _handoff_headers(response)
