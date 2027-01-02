@@ -92,33 +92,40 @@ async function apiFetch(url, options = {}) {
    ============================================================ */
 
 const googleAuthUrl = "https://api.applyjo.com/auth/google";
+let googleLoginStarting = false;
 
-const headerSignUpBtn = document.getElementById("headerSignUpBtn");
-
-if (headerSignUpBtn) {
-
-  headerSignUpBtn.addEventListener("click", () => {
-    window.location.href = googleAuthUrl;
-  });
-
+async function startGoogleLogin(intent = null) {
+  if (googleLoginStarting) return;
+  googleLoginStarting = true;
+  try {
+    const init = await fetch(`${API_URL}/auth/initialize`, {
+      method: "POST", credentials: "include", cache: "no-store",
+      ...(intent ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(intent) } : {})
+    });
+    if (!init.ok) throw new Error("Unable to initialize authentication");
+    const { prepare_token } = await init.json();
+    const prepare = await fetch("https://api.applyjo.com/auth/google/prepare", {
+      method: "POST", credentials: "include", cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prepare_token })
+    });
+    if (!prepare.ok) throw new Error("Unable to prepare authentication");
+    window.location.assign(googleAuthUrl);
+  } catch (error) {
+    googleLoginStarting = false;
+    window.location.assign("/error.html");
+  }
 }
 
-const heroSignUpBtn = document.getElementById("heroSignUpBtn");
-
-if (heroSignUpBtn) {
-
-  heroSignUpBtn.addEventListener("click", () => {
-    window.location.href = googleAuthUrl;
+document.querySelectorAll("#headerSignUpBtn, #heroSignUpBtn, .btn-signup").forEach((btn) => {
+  btn.addEventListener("click", (event) => {
+    event.preventDefault();
+    startGoogleLogin({
+      current_destination: "home",
+      goal_destination: btn.dataset.accountGoal || "apply",
+      selected_plan_id: btn.dataset.planId || null
+    });
   });
-
-}
-
-document.querySelectorAll(".btn-signup").forEach((btn) => {
-
-  btn.addEventListener("click", () => {
-    window.location.href = googleAuthUrl;
-  });
-
 });
 
 
