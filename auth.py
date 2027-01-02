@@ -811,7 +811,20 @@ def login_page(
         # ── Generate Unique OAuth State ─────────────
 
         _aj_trace('auth.py:718 login_page Assign', locals())
-        state = secrets.token_urlsafe(32)
+        now = datetime.now(timezone.utc)
+
+        state = jwt.encode(
+            {
+                "nonce": secrets.token_urlsafe(32),
+                "type": "google_oauth_state",
+                "iat": now,
+                "exp": now + timedelta(
+                    minutes=GOOGLE_STATE_EXPIRE_MINUTES
+                )
+            },
+            ACCESS_SECRET_KEY,
+            algorithm=ALGORITHM
+        )
 
 
         # ── Bind Centralized Routing Request ─────────
