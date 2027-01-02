@@ -784,6 +784,260 @@ def create_refresh_token(data: dict):
 # INITIATE GOOGLE AUTHENTICATION
 # ============================================================
 
+# Browser-bound, single-use OAuth handoff. PostgreSQL stores only hashed
+# issuance identifiers; all redemption checks fail closed.
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from fastapi.responses import HTMLResponse
+from fastapi import Form
+from html import escape as html_escape
+
+HANDOFF_FRONTEND_ORIGINS = frozenset({"https://applyjo.com", "https://www.applyjo.com"}) & ALLOWED_FRONTEND_ORIGINS
+HANDOFF_AUDIENCE = "applyjo-frontend-handoff"
+HANDOFF_API = "https://api.applyjo.com"
+HANDOFF_SECRET_KEY = os.environ["APPLYJO_HANDOFF_SECRET_KEY"]
+if len(HANDOFF_SECRET_KEY) < 43 or HANDOFF_SECRET_KEY == ACCESS_SECRET_KEY:
+    raise RuntimeError("Configure an independent random handoff signing key.")
+HANDOFF_BROWSER_COOKIE = "__Host-applyjo_handoff_browser"
+HANDOFF_API_COOKIE = "__Host-applyjo_oauth_prepare"
+HANDOFF_TTL = 60
+PREPARE_TTL = 600
+
+
+def _handoff_headers(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def _handoff_hash(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _handoff_error():
+    return _handoff_headers(JSONResponse(
+        {"detail": "Authentication transition invalid or expired. Restart login."},
+        status_code=401))
+
+
+def _handoff_cookie(response, name, value, ttl):
+    response.set_cookie(name, value, max_age=ttl, path="/", secure=True,
+                        httponly=True, samesite="lax")
+
+
+def _handoff_clear(response, name):
+    response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
+
+
+def _handoff_sign(db, kind, claims, ttl):
+    now = datetime.now(timezone.utc)
+    payload = dict(claims, type=kind, jti=secrets.token_urlsafe(32),
+                   iss=HANDOFF_API, aud=HANDOFF_AUDIENCE, iat=now,
+                   exp=now + timedelta(seconds=ttl))
+    token = jwt.encode(payload, HANDOFF_SECRET_KEY, algorithm="HS256")
+    db.execute(text("""
+        INSERT INTO public.auth_handoffs (token_hash, purpose, expires_at)
+        VALUES (:token_hash, :purpose, to_timestamp(:expiry))
+    """), {"token_hash": _handoff_hash(payload["jti"]), "purpose": kind,
+           "expiry": int((now + timedelta(seconds=ttl)).timestamp())})
+    return token
+
+
+def _handoff_decode(token, kind):
+    if not isinstance(token, str) or len(token) > 4096:
+        raise ValueError("Invalid transition token")
+    payload = jwt.decode(token, HANDOFF_SECRET_KEY, algorithms=["HS256"],
+        issuer=HANDOFF_API, audience=HANDOFF_AUDIENCE,
+        options={"require_exp": True, "require_iat": True, "require_jti": True,
+                 "require_iss": True, "require_aud": True})
+    if payload.get("type") != kind or not isinstance(payload.get("binding"), str):
+        raise ValueError("Invalid transition purpose")
+    if payload.get("frontend") not in HANDOFF_FRONTEND_ORIGINS:
+        raise ValueError("Invalid frontend origin")
+    if datetime.now(timezone.utc).timestamp() >= payload["exp"]:
+        raise ValueError("Expired transition")
+    return payload
+
+
+def _handoff_consume(db, payload):
+    # A single UPDATE obtains the row lock and checks both expiry and unused status.
+    # Caller commits this together with the associated operation.
+    consumed = db.execute(text("""
+        UPDATE public.auth_handoffs
+        SET consumed_at = clock_timestamp()
+        WHERE token_hash = :token_hash AND purpose = :purpose
+          AND consumed_at IS NULL AND expires_at > clock_timestamp()
+        RETURNING token_hash
+    """), {"token_hash": _handoff_hash(payload["jti"]),
+           "purpose": payload["type"]}).scalar_one_or_none()
+    if consumed is None:
+        raise ValueError("Missing or redeemed transition")
+
+
+def _handoff_origin(request, expected):
+    if request.headers.get("origin") != expected:
+        raise HTTPException(status_code=403, detail="Invalid authentication origin")
+
+
+@router.post("/auth/initialize")
+def initialize_handoff(request: Request, payload: dict | None = None,
+                       db: Session = Depends(get_db)):
+    frontend = request.headers.get("origin")
+    if frontend not in HANDOFF_FRONTEND_ORIGINS:
+        raise HTTPException(status_code=403, detail="Invalid authentication origin")
+    from account_service import (ROUTING_COOKIE_NAME, AccountRouteRequest,
+        create_account_routing_request, set_routing_cookie)
+    from pydantic import ValidationError
+    binding = secrets.token_urlsafe(32)
+    routing = request.cookies.get(ROUTING_COOKIE_NAME)
+    new_routing = None
+    try:
+        # A new explicit navigation intent replaces stale routing cookies.
+        # Callers already using /account/route may omit the payload to retain it.
+        if payload is not None:
+            intent = AccountRouteRequest.model_validate(payload)
+            new_routing = create_account_routing_request(db=db, payload=intent)
+            routing = new_routing
+        # Bounded opportunistic cleanup; expired rows are never redeemable.
+        db.execute(text("""
+            DELETE FROM public.auth_handoffs WHERE token_hash IN (
+                SELECT token_hash FROM public.auth_handoffs
+                WHERE expires_at <= clock_timestamp()
+                ORDER BY expires_at LIMIT 200 FOR UPDATE SKIP LOCKED
+            )
+        """))
+        token = _handoff_sign(db, "prepare", {"binding": _handoff_hash(binding),
+            "frontend": frontend, "routing": _handoff_hash(routing) if routing else None}, PREPARE_TTL)
+        response = _handoff_headers(JSONResponse({"prepare_token": token}))
+        _handoff_cookie(response, HANDOFF_BROWSER_COOKIE, binding, PREPARE_TTL + HANDOFF_TTL)
+        if new_routing:
+            set_routing_cookie(response, new_routing)
+        db.commit()
+        _aj_trace("handoff: frontend browser binding issued", locals())
+        return response
+    except ValidationError:
+        db.rollback()
+        return _handoff_headers(JSONResponse({"detail": "Invalid routing request"}, status_code=400))
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError:
+        db.rollback()
+        return _handoff_headers(JSONResponse({"detail": "Authentication unavailable"}, status_code=503))
+
+
+@router.post("/auth/google/prepare")
+def prepare_google_handoff(request: Request, data: dict,
+                           db: Session = Depends(get_db)):
+    if request.headers.get("origin") not in HANDOFF_FRONTEND_ORIGINS:
+        raise HTTPException(status_code=403, detail="Invalid authentication origin")
+    try:
+        payload = _handoff_decode(data.get("prepare_token"), "prepare")
+        _handoff_origin(request, payload["frontend"])
+        _handoff_consume(db, payload)
+        token = _handoff_sign(db, "start", {"binding": payload["binding"],
+            "frontend": payload["frontend"], "routing": payload.get("routing")}, PREPARE_TTL)
+        response = _handoff_headers(JSONResponse({"ready": True}))
+        _handoff_cookie(response, HANDOFF_API_COOKIE, token, PREPARE_TTL)
+        db.commit()
+        _aj_trace("handoff: API preparation issued", locals())
+        return response
+    except (JWTError, ValueError, TypeError, AttributeError, HTTPException):
+        db.rollback()
+        return _handoff_error()
+    except SQLAlchemyError:
+        db.rollback()
+        return _handoff_headers(JSONResponse({"detail": "Authentication unavailable"}, status_code=503))
+
+
+def _handoff_form(token, frontend):
+    # POST rather than query string: no credential in browser URL or access logs.
+    nonce = secrets.token_urlsafe(24)
+    if frontend not in HANDOFF_FRONTEND_ORIGINS:
+        raise ValueError("Invalid frontend origin")
+    action = frontend + "/api/auth/handoff"
+    response = HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8">
+<meta name="referrer" content="origin"><title>Signing in to ApplyJo</title></head>
+<body><form id="handoff" method="post" action="{action}">
+<input type="hidden" name="transition_code" value="{html_escape(token, quote=True)}">
+<button type="submit">Continue to ApplyJo</button></form>
+<script nonce="{nonce}">document.getElementById('handoff').submit();</script></body></html>""")
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+        f"form-action {frontend}; script-src 'nonce-{nonce}'")
+    # no-referrer on a cross-origin form POST can cause Origin: null.
+    # Use origin-only policy here to preserve the explicit Origin check.
+    _handoff_headers(response)
+    response.headers["Referrer-Policy"] = "origin"
+    return response
+
+
+@router.post("/auth/handoff")
+def redeem_handoff(request: Request, transition_code: str = Form(...),
+                   db: Session = Depends(get_db)):
+    _handoff_origin(request, HANDOFF_API)
+    from account_service import (ROUTING_COOKIE_NAME, AccountRouteRequest,
+        bind_routing_to_oauth_state, authenticate_routing_request,
+        resume_account_routing_request, resolve_requested_destination,
+        build_account_destination_url, clear_routing_cookie)
+    try:
+        payload = _handoff_decode(transition_code, "handoff")
+        binding = request.cookies.get(HANDOFF_BROWSER_COOKIE)
+        if not binding or not secrets.compare_digest(_handoff_hash(binding), payload["binding"]):
+            return _handoff_error()
+        routing = request.cookies.get(ROUTING_COOKIE_NAME)
+        if payload.get("routing") and (not routing or not secrets.compare_digest(
+                _handoff_hash(routing), payload["routing"])):
+            return _handoff_error()
+        user_id = str(uuid.UUID(payload["sub"]))
+        _handoff_consume(db, payload)
+        user = db.query(Users).filter(Users.user_id == user_id).with_for_update().first()
+        if not user:
+            raise ValueError("User missing")
+        if payload.get("routing"):
+            # The original routing cookie is available on this frontend request.
+            bind_routing_to_oauth_state(db=db, request=request, oauth_state=payload["jti"])
+            if not authenticate_routing_request(db=db, request=request,
+                    oauth_state=payload["jti"], user_id=user_id):
+                raise ValueError("Routing authentication failed")
+            route = resume_account_routing_request(db=db, request=request, user_id=user_id)
+        else:
+            route = resolve_requested_destination(db=db, user_id=user_id,
+                payload=AccountRouteRequest(current_destination="google", goal_destination="apply"))
+        target = urlsplit(build_account_destination_url(route))
+        destination = (payload["frontend"] + target.path
+                       + (("?" + target.query) if target.query else "")
+                       + (("#" + target.fragment) if target.fragment else ""))
+        response = RedirectResponse(destination, status_code=303)
+        if user.signup_complete:
+            session = create_user_session(user_id=user_id, request=request, db=db)
+            invalidate_signup_tokens(user_id=user_id, db=db)
+            set_access_cookie(response, session["access_token"], session["expires_at"])
+            set_refresh_cookie(response, session["refresh_token"], session["expires_at"])
+            clear_signup_cookie(response)
+        else:
+            session = create_signup_session(user_id=user_id, db=db)
+            clear_authentication_cookies(response)
+            set_signup_cookie(response, session["signup_token"], session["expires_at"])
+        for legacy_name in ("access_token", "refresh_token"):
+            response.delete_cookie(legacy_name, domain=".applyjo.com", path="/",
+                                   secure=True, httponly=True, samesite="none")
+        _handoff_clear(response, HANDOFF_BROWSER_COOKIE)
+        clear_routing_cookie(response)
+        _handoff_headers(response)
+        db.commit()
+        _aj_trace("handoff: frontend session issued", locals())
+        return response
+    except (JWTError, ValueError, KeyError, TypeError, HTTPException):
+        db.rollback()
+        return _handoff_error()
+    except Exception as exc:
+        db.rollback()
+        print("Handoff failed:", type(exc).__name__)
+        return _handoff_headers(JSONResponse({"detail": "Authentication unavailable. Restart login."}, status_code=503))
+
+
 @router.get("/auth/google")
 def login_page(
 
@@ -798,8 +1052,6 @@ def login_page(
     _aj_trace('auth.py:705 login_page ImportFrom', locals())
     from account_service import (
 
-        bind_routing_to_oauth_state,
-
         clear_routing_cookie
 
     )
@@ -807,6 +1059,9 @@ def login_page(
 
     _aj_trace('auth.py:714 login_page Try', locals())
     try:
+
+        prepared = _handoff_decode(request.cookies.get(HANDOFF_API_COOKIE), "start")
+        _handoff_consume(db, prepared)
 
         # ── Generate Unique OAuth State ─────────────
 
@@ -816,6 +1071,9 @@ def login_page(
         state = jwt.encode(
             {
                 "nonce": secrets.token_urlsafe(32),
+                "handoff_binding": prepared["binding"],
+                "handoff_frontend": prepared["frontend"],
+                "handoff_routing": prepared.get("routing"),
                 "type": "google_oauth_state",
                 "iat": now,
                 "exp": now + timedelta(
@@ -824,20 +1082,6 @@ def login_page(
             },
             ACCESS_SECRET_KEY,
             algorithm=ALGORITHM
-        )
-
-
-        # ── Bind Centralized Routing Request ─────────
-
-        _aj_trace('auth.py:723 login_page Assign bind_routing_to_oauth_state', locals())
-        routing_bound = bind_routing_to_oauth_state(
-
-            db=db,
-
-            request=request,
-
-            oauth_state=state
-
         )
 
 
@@ -915,6 +1159,8 @@ def login_page(
         )
 
 
+        _handoff_clear(response, HANDOFF_API_COOKIE)
+
         # ── Prevent Response Caching ───────────────
 
         _aj_trace('auth.py:806 login_page Assign', locals())
@@ -933,6 +1179,12 @@ def login_page(
         _aj_trace('auth.py:816 login_page Return', locals())
         return response
 
+
+    except (JWTError, ValueError, TypeError):
+        db.rollback()
+        response = RedirectResponse(FRONTEND_URL.rstrip("/") + "/index.html", status_code=303)
+        _handoff_clear(response, HANDOFF_API_COOKIE)
+        return _handoff_headers(response)
 
     except HTTPException as exc:
 
@@ -1006,7 +1258,6 @@ async def retrieve_information(
 
     _aj_trace('auth.py:880 retrieve_information ImportFrom', locals())
     from account_service import (
-        authenticate_routing_request,
         clear_routing_cookie
     )
 
@@ -1110,6 +1361,10 @@ async def retrieve_information(
             _aj_trace('auth.py:970 retrieve_information Return authentication_error', locals())
             return authentication_error()
 
+
+        if (not isinstance(state_payload.get("handoff_binding"), str)
+                or state_payload.get("handoff_frontend") not in HANDOFF_FRONTEND_ORIGINS):
+            return authentication_error()
 
         # ── Retrieve Selected Subscription ────────
 
@@ -1280,220 +1535,21 @@ async def retrieve_information(
         user_id = str(user.user_id)
 
 
-        # ── Authenticate Original Account Routing Request ─
-
-        _aj_trace('auth.py:1110 retrieve_information Assign authenticate_routing_request', locals())
-        routing_authenticated = authenticate_routing_request(
-
-            db=db,
-
-            request=request,
-
-            oauth_state=state,
-
-            user_id=user_id
-
-        )
-
-
-        # ── Determine Authentication Continuation URL ──────
-
-        _aj_trace('auth.py:1125 retrieve_information If', locals())
-        if routing_authenticated:
-
-            _aj_trace('auth.py:1127 retrieve_information Assign', locals())
-            continuation_url = (
-                ACCOUNT_ROUTER_CONTINUATION_URL
-            )
-
-
-        else:
-
-            # Temporary compatibility with direct Google login.
-
-            _aj_trace('auth.py:1136 retrieve_information If', locals())
-            if user.signup_complete:
-
-                _aj_trace('auth.py:1138 retrieve_information Assign', locals())
-                continuation_url = (
-                    f"{FRONTEND_URL}/apply.html"
-                )
-
-            else:
-
-                _aj_trace('auth.py:1144 retrieve_information Assign', locals())
-                continuation_url = (
-                    f"{FRONTEND_URL}/signup.html"
-                )
-
-        # ══════════════════════════════════════════
-        # COMPLETED REGISTRATION
-        # ══════════════════════════════════════════
-
-        _aj_trace('auth.py:1152 retrieve_information If', locals())
-        if user.signup_complete:
-
-            # ── Create Production Session ────────
-
-            _aj_trace('auth.py:1156 retrieve_information Assign create_user_session', locals())
-            authentication_session = create_user_session(
-                user_id=user_id,
-                request=request,
-                db=db
-            )
-
-
-            # ── Invalidate Remaining Signup Tokens
-
-            _aj_trace('auth.py:1165 retrieve_information Expr', locals())
-            invalidate_signup_tokens(
-                user_id=user_id,
-                db=db
-            )
-
-
-            # ── Determine Redirect Destination ───
-
-            _aj_trace('auth.py:1173 retrieve_information Assign', locals())
-            response = RedirectResponse(
-                url=continuation_url,
-                status_code=302
-            )
-
-
-            # ── Issue Access Cookie ───────────────
-
-            _aj_trace('auth.py:1181 retrieve_information Expr set_access_cookie', locals())
-            set_access_cookie(
-                response=response,
-                access_token=authentication_session[
-                    "access_token"
-                ],
-                session_expires_at=authentication_session[
-                    "expires_at"
-                ]
-            )
-
-
-            # ── Issue Refresh Cookie ──────────────
-
-            _aj_trace('auth.py:1194 retrieve_information Expr set_refresh_cookie', locals())
-            set_refresh_cookie(
-                response=response,
-                refresh_token=authentication_session[
-                    "refresh_token"
-                ],
-                session_expires_at=authentication_session[
-                    "expires_at"
-                ]
-            )
-
-
-            # ── Remove Signup Cookie ──────────────
-
-            _aj_trace('auth.py:1207 retrieve_information Expr clear_signup_cookie', locals())
-            clear_signup_cookie(
-                response=response
-            )
-
-
-        # ══════════════════════════════════════════
-        # INCOMPLETE REGISTRATION
-        # ══════════════════════════════════════════
-
-        else:
-
-            # ── Create Temporary Signup Session ──
-
-            _aj_trace('auth.py:1220 retrieve_information Assign create_signup_session', locals())
-            signup_session = create_signup_session(
-                user_id=user_id,
-                db=db
-            )
-
-
-            # ── Determine Redirect Destination ───
-
-            _aj_trace('auth.py:1228 retrieve_information Assign', locals())
-            response = RedirectResponse(
-                url=continuation_url,
-                status_code=302
-            )
-
-
-            # ── Remove Existing Production Cookies
-
-            _aj_trace('auth.py:1236 retrieve_information Expr clear_authentication_cookies', locals())
-            clear_authentication_cookies(
-                response=response
-            )
-
-
-            # ── Issue Signup Cookie ───────────────
-
-            _aj_trace('auth.py:1243 retrieve_information Expr set_signup_cookie', locals())
-            set_signup_cookie(
-                response=response,
-                signup_token=signup_session[
-                    "signup_token"
-                ],
-                expires_at=signup_session[
-                    "expires_at"
-                ]
-            )
-
-
-        # ══════════════════════════════════════════
-        # FINAL AUTHENTICATION CLEANUP
-        # ══════════════════════════════════════════
-
-        # ── Remove Temporary OAuth State Cookie ──
-
-        _aj_trace('auth.py:1260 retrieve_information Expr', locals())
-        response.delete_cookie(
-            key=GOOGLE_STATE_COOKIE_NAME,
-            path="/auth/google/callback",
-            httponly=True,
-            secure=True,
-            samesite="lax"
-        )
-
-
-        # ── Remove Legacy Authentication Cookies ─
-
-        _aj_trace('auth.py:1271 retrieve_information Expr', locals())
-        response.delete_cookie(
-            key="access_token",
-            domain=".applyjo.com",
-            path="/",
-            httponly=True,
-            secure=True,
-            samesite="none"
-        )
-
-        _aj_trace('auth.py:1280 retrieve_information Expr', locals())
-        response.delete_cookie(
-            key="refresh_token",
-            domain=".applyjo.com",
-            path="/",
-            httponly=True,
-            secure=True,
-            samesite="none"
-        )
-
-
-        # ── Prevent Response Caching ──────────────
-
-        _aj_trace('auth.py:1292 retrieve_information Assign', locals())
-        response.headers["Cache-Control"] = "no-store"
-
-
-        # ── Commit All Database Changes ──────────
-
-        _aj_trace('auth.py:1297 retrieve_information Expr db.commit', locals())
+        # Google identity is verified. No durable session credentials are issued here.
+        transition_code = _handoff_sign(db, "handoff", {
+            "sub": user_id,
+            "binding": state_payload["handoff_binding"],
+            "frontend": state_payload["handoff_frontend"],
+            "routing": state_payload.get("handoff_routing")
+        }, HANDOFF_TTL)
+        response = _handoff_form(transition_code, state_payload["handoff_frontend"])
         db.commit()
-
-        _aj_trace('auth.py:1299 retrieve_information Return', locals())
+        response.delete_cookie(GOOGLE_STATE_COOKIE_NAME, path="/auth/google/callback",
+                               secure=True, httponly=True, samesite="lax")
+        # Remove stale API-host session cookies from previous deployments.
+        clear_authentication_cookies(response)
+        clear_signup_cookie(response)
+        _aj_trace("handoff: Google verified, transition issued", locals())
         return response
 
     except Exception as e:
@@ -1962,6 +2018,8 @@ def _aj_trace(label, scope):
 
         expected_cookies = (
             "__Host-applyjo_routing",
+            "__Host-applyjo_handoff_browser",
+            "__Host-applyjo_oauth_prepare",
             "applyjo_google_state",
             "applyjo_access_token",
             "applyjo_refresh_token",

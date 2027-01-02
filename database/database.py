@@ -366,6 +366,62 @@ class SignupCookie(Base):
         ),
     )
 
+class AuthHandoffs(Base):
+
+    __tablename__ = "auth_handoffs"
+
+    token_hash = Column(
+        Text,
+        primary_key=True
+    )
+
+    purpose = Column(
+        Text,
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("clock_timestamp()")
+    )
+
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False
+    )
+
+    consumed_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "token_hash ~ '^[0-9a-f]{64}$'"
+        ),
+
+        CheckConstraint(
+            "purpose IN ('prepare', 'start', 'handoff')"
+        ),
+
+        CheckConstraint(
+            "expires_at > created_at"
+        ),
+
+        CheckConstraint(
+            "consumed_at IS NULL "
+            "OR consumed_at >= created_at"
+        ),
+
+        Index(
+            "auth_handoffs_expiry_idx",
+            "expires_at"
+        ),
+
+        {"schema": "public"}
+    )
+
 class Jobs(Base):
     __tablename__ = "jobs"
 
